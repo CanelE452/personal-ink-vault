@@ -221,6 +221,104 @@ void main() {
       );
     });
 
+    /// How many times the tool changes from one stroke to the next on each
+    /// page of the saved 「측정 1 · 획 1500」, opened as the app opens it.
+    Future<List<int>> toolChanges() async {
+      final note = (await WorkspaceStore(repository).list()).singleWhere(
+        (note) => note.title == InkTimingNote.strokes.title,
+      );
+      final ink = (await repository.heads(note.inkEntityId)).single;
+      final core = await SaberInkAdapter.load(repository, ink);
+      try {
+        return [
+          for (final page in core.pages)
+            if (page.strokes.isNotEmpty)
+              [
+                for (var i = 1; i < page.strokes.length; i++)
+                  if (page.strokes[i].toolId != page.strokes[i - 1].toolId) i,
+              ].length,
+        ];
+      } finally {
+        core.dispose();
+      }
+    }
+
+    test('획 1500 노트를 저장했다 열면 두 도구가 묶여 나온다', () async {
+      final replay = InkTimingReplay(enabled: true);
+      addTearDown(replay.cancel);
+      expect(await replay.seedNotes(repository, directory: app), isTrue);
+      final changes = await toolChanges();
+      expect(changes, hasLength(3));
+      expect(changes, everyElement(lessThanOrEqualTo(2)));
+    });
+
+    test('획 1500 노트가 이미 그린 순서(so)로 저장돼 있어도(235 측정 1), 측정 '
+        '빌드가 한 번 다시 써서 두 도구가 묶여 나온다', () async {
+      // what measurement 1 left: the folder, the note saved straight from
+      // memory, the mark that the notes were made
+      final folder = await LibraryStore(repository)
+          .createFolder(inkTimingFolder);
+      final store = WorkspaceStore(repository);
+      final note = await store.create(
+        InkTimingNote.strokes.title,
+        folderId: folder.id,
+      );
+      final core = buildTimingNote(
+        InkTimingNote.strokes,
+        filePath: '/.working/${note.id}/new/main',
+      );
+      try {
+        await (await store.open(note))
+            .saveInk(await SaberInkAdapter.capture(core, 0));
+      } finally {
+        core.dispose();
+      }
+      final seeded = File('${app.path}/ink-timing/seeded');
+      seeded.parent.createSync(recursive: true);
+      seeded.writeAsStringSync('2026-11-28\n');
+      // it opens in the order it was drawn: the two pens take turns
+      expect(await toolChanges(), everyElement(greaterThan(1000)));
+      Future<String> head() async =>
+          (await repository.heads(note.inkEntityId)).single.revisionId;
+      final old = await head();
+
+      // a build without the measurement value leaves it alone
+      expect(
+        await InkTimingReplay(enabled: false)
+            .seedNotes(repository, directory: app),
+        isFalse,
+      );
+      expect(await head(), old);
+
+      final replay = InkTimingReplay(enabled: true);
+      addTearDown(replay.cancel);
+      expect(await replay.seedNotes(repository, directory: app), isTrue);
+      final changes = await toolChanges();
+      expect(changes, hasLength(3));
+      expect(changes, everyElement(lessThanOrEqualTo(2)));
+      final rewritten = await head();
+      expect(rewritten, isNot(old));
+      // the other notes are not made again
+      expect(await store.list(), [
+        isA<VaultNote>().having((n) => n.id, 'id', note.id),
+      ]);
+
+      // only once
+      final later = InkTimingReplay(enabled: true);
+      addTearDown(later.cancel);
+      expect(await later.seedNotes(repository, directory: app), isFalse);
+      expect(await head(), rewritten);
+      // and a replay still starts on it
+      expect(
+        later.noteLoaded(
+          title: InkTimingNote.strokes.title,
+          folderId: folder.id,
+          editor: anEditor,
+        ),
+        isTrue,
+      );
+    });
+
     test('an enabled replay makes the three notes once for the app', () async {
       final replay = InkTimingReplay(enabled: true);
       addTearDown(replay.cancel);

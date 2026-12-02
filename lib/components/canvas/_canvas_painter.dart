@@ -1,13 +1,12 @@
-import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:one_dollar_unistroke_recognizer/one_dollar_unistroke_recognizer.dart';
 import 'package:path_drawing/path_drawing.dart';
 import 'package:perfect_freehand/perfect_freehand.dart';
-import 'package:saber/components/canvas/_circle_stroke.dart';
-import 'package:saber/components/canvas/_rectangle_stroke.dart';
 import 'package:saber/components/canvas/_stroke.dart';
+import 'package:saber/components/canvas/page_ink_cache.dart';
+import 'package:saber/components/canvas/stroke_ink.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/extensions/color_extensions.dart';
 import 'package:saber/data/tools/laser_pointer.dart';
@@ -29,6 +28,7 @@ class CanvasPainter extends CustomPainter {
     required this.totalPages,
     required this.currentScale,
     required this.defaultTextStyle,
+    this.inkCache,
   });
 
   final bool invert;
@@ -44,14 +44,28 @@ class CanvasPainter extends CustomPainter {
   final double currentScale;
   final TextStyle defaultTextStyle;
 
+  /// Draws the finished strokes from pictures when it can.
+  final PageInkCache? inkCache;
+
+  StrokeInk get _ink => StrokeInk(
+    invert: invert,
+    currentScale: currentScale,
+    primaryColor: primaryColor,
+    page: page,
+    selection: currentSelection,
+  );
+
   @override
   void paint(Canvas canvas, Size size) {
     final canvasRect = Offset.zero & size;
+    final ink = _ink;
 
-    _drawHighlighterStrokes(canvas, canvasRect);
-    _drawNonHighlighterStrokes(canvas);
+    if (!(inkCache?.paint(canvas, canvasRect, strokes, ink) ?? false)) {
+      ink.drawHighlighters(canvas, canvasRect, strokes);
+      ink.drawOthers(canvas, strokes);
+    }
     for (final stroke in laserStrokes) _drawLaserStroke(canvas, stroke);
-    _drawCurrentStroke(canvas);
+    _drawCurrentStroke(canvas, ink);
     _drawDetectedShape(canvas);
     _drawSelection(canvas);
     _drawPageIndicator(canvas, size);
@@ -73,95 +87,11 @@ class CanvasPainter extends CustomPainter {
         showPageIndicator != oldDelegate.showPageIndicator ||
         pageIndex != oldDelegate.pageIndex ||
         totalPages != oldDelegate.totalPages ||
-        currentScale != oldDelegate.currentScale;
+        currentScale != oldDelegate.currentScale ||
+        inkCache != oldDelegate.inkCache;
   }
 
-  void _drawHighlighterStrokes(Canvas canvas, Rect canvasRect) {
-    bool needToRestoreCanvasLayer = false;
-
-    Color? lastColor;
-    int? lastAlpha;
-    for (final stroke in strokes) {
-      if (stroke.toolId != .highlighter) continue;
-
-      final color = stroke.color.withValues(alpha: 1).withInversion(invert);
-      final alpha = stroke.alpha;
-
-      if (color != lastColor || alpha != lastAlpha) {
-        // new layer for each color and opacity
-        if (needToRestoreCanvasLayer) canvas.restore();
-        canvas.saveLayer(
-          canvasRect,
-          Paint()
-            ..blendMode = invert ? BlendMode.lighten : BlendMode.darken
-            ..color = Colors.white.withAlpha(alpha),
-        );
-
-        needToRestoreCanvasLayer = true;
-        lastColor = color;
-        lastAlpha = alpha;
-      }
-
-      _drawInk(canvas, stroke, _selectPath(stroke), Paint()..color = color);
-    }
-
-    if (needToRestoreCanvasLayer) canvas.restore();
-  }
-
-  void _drawNonHighlighterStrokes(Canvas canvas) {
-    late final paint = Paint();
-
-    for (final stroke in strokes) {
-      if (stroke.toolId == .highlighter) continue;
-
-      var color = stroke.color.withInversion(invert);
-      if (currentSelection?.strokes.contains(stroke) ?? false) {
-        color = Color.lerp(color, primaryColor, 0.5)!;
-      }
-      // built when first used: by the layer of a see-through stroke, or by
-      // drawing a pen stroke (a circle or rectangle at full opacity has none)
-      late final path = _selectPath(stroke);
-      final faded = stroke.alpha < 255 && _beginFade(canvas, stroke, path);
-
-      paint.color = color;
-      paint.shader = null;
-      paint.maskFilter = null;
-      if (stroke.toolId == .pencil) {
-        if (shouldUsePencilShader(stroke.options.size)) {
-          paint.color = Colors.white;
-          paint.shader = page.pencilShader
-            ..setFloat(0, color.r)
-            ..setFloat(1, color.g)
-            ..setFloat(2, color.b);
-          paint.maskFilter = _getPencilMaskFilter(stroke.options.size);
-        } else {
-          // Fast imitation of pencil when zoomed out
-          final background = invert ? Colors.black : Colors.white;
-          paint.color = Color.lerp(background, color, 0.6)!;
-        }
-      }
-
-      late final shapePaint = Paint()
-        ..color = paint.color
-        ..style = .stroke
-        ..strokeWidth = stroke.options.size;
-
-      if (stroke is CircleStroke) {
-        canvas.drawCircle(stroke.center, stroke.radius, shapePaint);
-      } else if (stroke is RectangleStroke) {
-        final strokeSize = stroke.options.size;
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(stroke.rect, Radius.circular(strokeSize / 4)),
-          shapePaint,
-        );
-      } else {
-        _drawInk(canvas, stroke, path, paint);
-      }
-      if (faded) canvas.restore();
-    }
-  }
-
-  void _drawCurrentStroke(Canvas canvas) {
+  void _drawCurrentStroke(Canvas canvas, StrokeInk ink) {
     if (currentStroke == null) return;
 
     if (currentStroke! is LaserStroke) {
@@ -185,59 +115,21 @@ class CanvasPainter extends CustomPainter {
         ..setFloat(0, color.r)
         ..setFloat(1, color.g)
         ..setFloat(2, color.b);
-      paint.maskFilter = _getPencilMaskFilter(currentStroke!.options.size);
+      paint.maskFilter = StrokeInk.pencilMaskFilter(
+        currentStroke!.options.size,
+      );
     }
 
     // Current stroke always uses high quality
     final path = currentStroke!.highQualityPath;
-    final faded = _beginFade(canvas, currentStroke!, path);
-    _drawInk(canvas, currentStroke!, path, paint);
+    final faded = ink.beginFade(canvas, currentStroke!, path);
+    ink.drawInk(canvas, currentStroke!, path, paint);
     if (faded) canvas.restore();
-  }
-
-  /// Opens a layer that shows the stroke at its own opacity when that is not
-  /// full, so that parts of the stroke that overlap (the chisel outline and
-  /// its centre line, the pencil's texture) do not add up. Returns whether a
-  /// layer was opened; the caller restores it.
-  bool _beginFade(Canvas canvas, Stroke stroke, Path path) {
-    final alpha = stroke.alpha;
-    if (alpha >= 255) return false;
-    canvas.saveLayer(
-      path.getBounds().inflate(stroke.options.size * 2),
-      Paint()..color = Colors.white.withAlpha(alpha),
-    );
-    return true;
-  }
-
-  /// Draws the [path] of [stroke] with [paint]. A dashed stroke is stroked
-  /// with round caps at its full width (the path holds the dashes along the
-  /// centre line); any other is filled. A chisel stroke also gets its centre
-  /// line stroked at its minimum thickness, so that a nib lying along the
-  /// travel, which fills nothing, still shows a line.
-  void _drawInk(Canvas canvas, Stroke stroke, Path path, Paint paint) {
-    Paint stroked(double width) => Paint()
-      ..color = paint.color
-      ..shader = paint.shader
-      ..maskFilter = paint.maskFilter
-      ..style = .stroke
-      ..strokeWidth = width
-      ..strokeCap = .round
-      ..strokeJoin = .round;
-
-    if (stroke.isDashed) {
-      canvas.drawPath(path, stroked(stroke.options.size));
-      return;
-    }
-    canvas.drawPath(path, paint);
-    final spine = stroke.chiselSpine;
-    if (spine != null) {
-      canvas.drawPath(spine, stroked(stroke.chiselMinThickness));
-    }
   }
 
   void _drawLaserStroke(Canvas canvas, LaserStroke stroke) {
     canvas.drawPath(
-      _selectPath(stroke),
+      _ink.selectPath(stroke),
       Paint()
         ..color = stroke.color.withInversion(invert)
         ..maskFilter = MaskFilter.blur(
@@ -344,16 +236,4 @@ class CanvasPainter extends CustomPainter {
       ),
     );
   }
-
-  static MaskFilter _getPencilMaskFilter(double size) =>
-      MaskFilter.blur(BlurStyle.normal, min(size * 0.2, 3));
-  bool shouldUsePencilShader(double strokeSize) =>
-      currentScale >= _zoomThreshold && (strokeSize * currentScale) >= 3;
-
-  static const _zoomThreshold = 0.9;
-  Path _selectPath(Stroke stroke) => switch (currentScale) {
-    // the low quality path of a dashed stroke is solid, for selecting
-    < _zoomThreshold when !stroke.isDashed => stroke.lowQualityPath,
-    _ => stroke.highQualityPath,
-  };
 }

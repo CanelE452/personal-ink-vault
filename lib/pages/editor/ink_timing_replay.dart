@@ -261,7 +261,10 @@ class InkTimingReplay {
   /// missing from it, then marks that in the app's own folder (or in
   /// [directory]) as `ink-timing/seeded`. Once marked it makes nothing, in
   /// this vault or another, also when the folder or a note was deleted; it
-  /// only looks for the folder, for [noteLoaded]. True when it made a note.
+  /// only looks for the folder, for [noteLoaded]. Notes made before the
+  /// strokes note was saved grouped by tool (measurement 1) get that note
+  /// saved again, once (marked `ink-timing/grouped`). True when it made or
+  /// saved a note.
   ///
   /// First it puts back the settings a replay cut off while it played (the
   /// app killed) kept there ([_putBackSettings]).
@@ -281,17 +284,35 @@ class InkTimingReplay {
       }
       if (repository.formatVersion < 2) return false;
       final marker = File('${root.path}/ink-timing/seeded');
+      final grouped = File('${root.path}/ink-timing/grouped');
+      Future<void> mark(File file) async {
+        await file.parent.create(recursive: true);
+        await file.writeAsString('${DateTime.now().toIso8601String()}\n');
+      }
+
       final library = LibraryStore(repository);
       final found = (await library.listFolders()).firstWhereOrNull(
         (folder) => folder.parentId == null && folder.title == inkTimingFolder,
       );
+      final store = WorkspaceStore(repository);
       if (marker.existsSync()) {
         _folderId = found?.id;
-        return false;
+        if (grouped.existsSync()) return false;
+        // made by measurement 1, which saved the strokes note in the order
+        // it was drawn: saved again once, it opens grouped by tool
+        final strokes = found == null
+            ? null
+            : (await store.list()).firstWhereOrNull(
+                (note) =>
+                    note.folderId == found.id &&
+                    note.title == InkTimingNote.strokes.title,
+              );
+        if (strokes != null) await _save(store, strokes, InkTimingNote.strokes);
+        await mark(grouped);
+        return strokes != null;
       }
       final folder = found ?? await library.createFolder(inkTimingFolder);
       _folderId = folder.id;
-      final store = WorkspaceStore(repository);
       final there = {
         for (final note in await store.list())
           if (note.folderId == folder.id) note.title,
@@ -300,24 +321,41 @@ class InkTimingReplay {
       for (final kind in InkTimingNote.values) {
         if (there.contains(kind.title)) continue;
         final note = await store.create(kind.title, folderId: folder.id);
-        final session = await store.open(note);
-        final core = buildTimingNote(
-          kind,
-          filePath: '/.working/${note.id}/new/main',
-        );
-        try {
-          await session.saveInk(await SaberInkAdapter.capture(core, 0));
-        } finally {
-          core.dispose();
-        }
+        await _save(store, note, kind);
         made = true;
       }
-      await marker.parent.create(recursive: true);
-      await marker.writeAsString('${DateTime.now().toIso8601String()}\n');
+      await mark(marker);
+      await mark(grouped);
       return made;
     } catch (e, stackTrace) {
       _log.warning('측정 노트를 만들지 못했습니다', e, stackTrace);
       return false;
+    }
+  }
+
+  /// Saves the pages of [kind] as [note]'s ink. The strokes note is first
+  /// put in the order opening it gives ([EditorPage.sortStrokes]), as if it
+  /// had been opened once: saved so, it is not marked `so` and opens grouped
+  /// by tool, as a note of build 234 and the user's older notes do.
+  static Future<void> _save(
+    WorkspaceStore store,
+    VaultNote note,
+    InkTimingNote kind,
+  ) async {
+    final session = await store.open(note);
+    final core = buildTimingNote(
+      kind,
+      filePath: '/.working/${note.id}/new/main',
+    );
+    try {
+      if (kind == InkTimingNote.strokes) {
+        for (final page in core.pages) {
+          page.sortStrokes(drawnOrder: false);
+        }
+      }
+      await session.saveInk(await SaberInkAdapter.capture(core, 0));
+    } finally {
+      core.dispose();
     }
   }
 

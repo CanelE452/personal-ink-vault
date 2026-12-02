@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:defer_pointer/defer_pointer.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart';
@@ -7,6 +9,7 @@ import 'package:saber/components/canvas/_canvas_painter.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/canvas_image.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
+import 'package:saber/components/canvas/page_ink_cache.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/extensions/color_extensions.dart';
 import 'package:saber/data/prefs.dart';
@@ -35,6 +38,7 @@ class InnerCanvas extends StatefulWidget {
     this.selectionErases = false,
     required this.currentScale,
     this.linkLayer,
+    this.cacheInk = false,
   });
 
   final int pageIndex;
@@ -64,6 +68,11 @@ class InnerCanvas extends StatefulWidget {
   /// gives one: previews and exports draw the page without links.
   final Widget? linkLayer;
 
+  /// Keeps the finished strokes as pictures at the page's scale on screen
+  /// ([PageInkCache]). Only the editor's pages do: a preview or an export
+  /// draws the paths, at its own scale.
+  final bool cacheInk;
+
   static const defaultBackgroundColor = Color(0xFFFCFCFC);
 
   /// On an inverted page a text highlight is drawn with its lightness
@@ -88,6 +97,26 @@ class InnerCanvas extends StatefulWidget {
 }
 
 class _InnerCanvasState extends State<InnerCanvas> {
+  /// The text box's, kept from one build to the next.
+  final _scrollController = ScrollController();
+
+  PageInkCache? _inkCache;
+
+  /// The page's scale on screen in logical pixels.
+  double _viewScale() {
+    final box = context.findRenderObject();
+    if (box == null || !box.attached) return 0;
+    final m = box.getTransformTo(null).storage;
+    return sqrt(m[0] * m[0] + m[1] * m[1]);
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    _inkCache?.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -102,6 +131,14 @@ class _InnerCanvasState extends State<InnerCanvas> {
     }
 
     final page = widget.coreInfo.pages[widget.pageIndex];
+
+    final inkCache = widget.cacheInk
+        ? (_inkCache ??= PageInkCache(viewScale: _viewScale))
+        : null;
+    if (inkCache != null) {
+      inkCache.devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
+      inkCache.scheduleCheck();
+    }
 
     final quillEditor = widget.coreInfo.pages.isNotEmpty
         ? QuillEditor(
@@ -130,7 +167,7 @@ class _InnerCanvasState extends State<InnerCanvas> {
               ),
               showCodeBlockLineNumbers: false,
             ),
-            scrollController: ScrollController(),
+            scrollController: _scrollController,
             focusNode: widget.coreInfo.pages[widget.pageIndex].quill.focusNode,
           )
         : null;
@@ -160,7 +197,9 @@ class _InnerCanvasState extends State<InnerCanvas> {
           secondaryColor: colorScheme.secondary,
         ),
         foregroundPainter: CanvasPainter(
-          repaint: widget.redrawPageListenable,
+          repaint: inkCache == null
+              ? widget.redrawPageListenable
+              : Listenable.merge([widget.redrawPageListenable, inkCache]),
           invert: invert,
           strokes: page.strokes,
           laserStrokes: page.laserStrokes,
@@ -175,6 +214,7 @@ class _InnerCanvasState extends State<InnerCanvas> {
           totalPages: widget.coreInfo.pages.length,
           currentScale: widget.currentScale,
           defaultTextStyle: theme.textTheme.bodyMedium!,
+          inkCache: inkCache,
         ),
         isComplex: true,
         willChange: true,

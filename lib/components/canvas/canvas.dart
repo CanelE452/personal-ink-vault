@@ -26,6 +26,7 @@ class Canvas extends StatelessWidget {
     required this.currentScale,
     this.placeholder = false,
     this.linkLayer,
+    this.cacheInk = false,
   });
 
   final String path;
@@ -49,6 +50,9 @@ class Canvas extends StatelessWidget {
 
   /// The page's links, handed to [InnerCanvas.linkLayer].
   final Widget? linkLayer;
+
+  /// Handed to [InnerCanvas.cacheInk]: the editor's pages on screen only.
+  final bool cacheInk;
 
   @override
   Widget build(BuildContext context) {
@@ -88,6 +92,7 @@ class Canvas extends StatelessWidget {
                       selectionErases: currentTool.toolId == ToolId.eraser,
                       currentScale: currentScale,
                       linkLayer: linkLayer,
+                      cacheInk: cacheInk,
                     ),
                   ),
                 )

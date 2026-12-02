@@ -14,9 +14,9 @@ Android 8.0 이상과 ARM64 기기를 지원합니다. APK 크기는 약 405MB�
 
 위 234가 최신 일반 빌드입니다.
 
-측정용 시험 빌드: **[Android 235 측정 1 APK](https://github.com/CanelE452/personal-ink-vault/releases/download/v0.2.0-android.235-measure1/personal-ink-vault-android-0.2.0-build235-136235-arm64-release.apk)** · [릴리스 정보](https://github.com/CanelE452/personal-ink-vault/releases/tag/v0.2.0-android.235-measure1)
+측정용 시험 빌드: **[Android 235 측정 2 APK](https://github.com/CanelE452/personal-ink-vault/releases/download/v0.2.0-android.235-measure2/personal-ink-vault-android-0.2.0-build235-m2-136235-arm64-release.apk)** · [릴리스 정보](https://github.com/CanelE452/personal-ink-vault/releases/tag/v0.2.0-android.235-measure2)
 
-235 측정 1은 새 펜 엔진의 그리기·넘기기 속도를 재는 시험 빌드라 일반 사용에는 권하지 않습니다. 처음 켜면 보관함에 「측정」 폴더와 측정 노트를 만들고, 측정 노트를 열면 그리기를 자동으로 재생합니다. 새 펜으로 고친 노트는 판 21로 저장되어 233·234 앱에서는 열리지 않습니다.
+235 측정 2는 화면을 넘길 때 쪽을 다시 만들지 않도록 고친, 그리기·넘기기 속도를 재는 시험 빌드라 일반 사용에는 권하지 않습니다. 측정 1과 같은 설치 번호라 위에 덮어 설치합니다. 처음 켜면 보관함에 「측정」 폴더와 측정 노트를 만들고, 측정 노트를 열면 그리기를 자동으로 재생합니다. 새 펜으로 고친 노트는 판 21로 저장되어 233·234 앱에서는 열리지 않습니다.
 
 ### 233 이후 바뀐 점
 
@@ -120,7 +120,7 @@ Drive 자동 동기화와 독립 백업/복원을 함께 구현합니다. portab
 4. 소스 루트에서 `bash scripts/build-android-235.sh`를 실행합니다. Android Gradle 작업이 두 Rust 라이브러리, 한글 렌더링·내보내기 글꼴, Office Android 라이브러리를 준비합니다. 출처는 Cargo 잠금 파일, 글꼴 manifest 및 [Office 엔진 잠금 파일](android/office_engine/engine.lock.json)에서 확인할 수 있습니다.
 5. 사용자 본인의 서명 키로 설치용 APK를 만들려면 `android/key.properties`에 `storeFile`, `storePassword`, `keyAlias`, `keyPassword`를 로컬로 지정합니다. 서명 전 빌드만 하려면 이 파일 없이 빌드할 수 있습니다. 본인의 OAuth 공개 클라이언트 ID로 테스트하려면 `DRIVE_ANDROID_SERVER_CLIENT_ID`를 설정합니다.
 
-스크립트는 ARM64의 빌드 번호를 `136235`로 지정하고, 235 측정 1과 같이 측정 값 `PIV_INK_TIMING=true`를 넣어 빌드합니다. 234 일반 빌드는 [Android 234 대응 소스](https://github.com/CanelE452/personal-ink-vault/tree/v0.2.0-android.234)의 `scripts/build-android-234.sh`로 만듭니다. 공개 APK는 유지관리자의 기존 서명 키와 공개 OAuth 클라이언트 설정을 사용합니다. 로컬 재빌드는 키와 빌드 환경에 따라 APK 바이트가 달라질 수 있습니다.
+스크립트는 ARM64의 빌드 번호를 `136235`로 지정하고, 235 측정 2도 같이 측정 값 `PIV_INK_TIMING=true`를 넣어 빌드합니다. 234 일반 빌드는 [Android 234 대응 소스](https://github.com/CanelE452/personal-ink-vault/tree/v0.2.0-android.234)의 `scripts/build-android-234.sh`로 만듭니다. 공개 APK는 유지관리자의 기존 서명 키와 공개 OAuth 클라이언트 설정을 사용합니다. 로컬 재빌드는 키와 빌드 환경에 따라 APK 바이트가 달라질 수 있습니다.
 
 ## 고정된 업스트림 소스
 

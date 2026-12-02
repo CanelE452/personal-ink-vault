@@ -8,6 +8,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:saber/components/canvas/hud/canvas_hud.dart';
 import 'package:saber/components/canvas/interactive_canvas.dart';
+import 'package:saber/components/canvas/page_widget_memo.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/extensions/change_notifier_extensions.dart';
 import 'package:saber/data/extensions/matrix4_extensions.dart';
@@ -124,6 +125,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
   int? _singlePageFallback;
   var _allowContinuousTopInset = false;
   final _motionReset = ValueNotifier(0);
+  final _pageWidgets = PageWidgetMemo();
 
   bool get singlePageMode => _singlePageMode;
 
@@ -326,6 +328,8 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
   @override
   void didUpdateWidget(CanvasGestureDetector oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // the editor built again: what its pages show may have changed
+    _pageWidgets.clear();
     if (oldWidget.filePath != widget.filePath &&
         !widget.pages.any((page) => page.pageId == _singlePageId)) {
       _singlePageId = null;
@@ -702,6 +706,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
     if (containerBounds == bounds) return;
     final previous = _viewportSize;
     containerBounds = bounds;
+    _pageWidgets.clear();
     final viewport = _viewportSize;
     final index = singlePageIndex;
     final selected = _singlePageId;
@@ -799,6 +804,8 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
                       boundingBox: _axisAlignedBoundingBox(viewport),
                       containerWidth: containerBounds.maxWidth,
                       singlePageIndex: selected,
+                      memo: _pageWidgets,
+                      scale: widget._transformationController.value.approxScale,
                     );
                   },
                 );
@@ -905,6 +912,8 @@ class _PagesBuilder extends StatelessWidget {
     required this.boundingBox,
     required this.containerWidth,
     required this.singlePageIndex,
+    required this.memo,
+    required this.scale,
   });
 
   final List<EditorPage> pages;
@@ -914,6 +923,10 @@ class _PagesBuilder extends StatelessWidget {
   final Rect boundingBox;
   final double containerWidth;
   final int? singlePageIndex;
+
+  /// The pages built last: a pan alone gives them again.
+  final PageWidgetMemo memo;
+  final double scale;
 
   @override
   Widget build(BuildContext context) {
@@ -931,6 +944,7 @@ class _PagesBuilder extends StatelessWidget {
       final page = pages[pageIndex];
       if (singlePageIndex != null && pageIndex != singlePageIndex) {
         page.isRendered = false;
+        memo.forget(pageIndex);
         continue;
       }
       final pageHeight = CanvasGestureDetector._fittedPageHeight(
@@ -945,11 +959,17 @@ class _PagesBuilder extends StatelessWidget {
       final shouldRender = singlePageIndex != null || isFocused || isInViewport;
 
       page.isRendered = shouldRender;
+      if (!shouldRender) memo.forget(pageIndex);
       children.add(
         KeyedSubtree(
           key: ObjectKey(page),
           child: shouldRender
-              ? pageBuilder(context, pageIndex)
+              ? memo.widgetFor(
+                  pageIndex,
+                  scale: scale,
+                  pageCount: pages.length,
+                  build: () => pageBuilder(context, pageIndex),
+                )
               : placeholderPageBuilder(context, pageIndex),
         ),
       );

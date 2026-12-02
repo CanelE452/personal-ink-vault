@@ -17,7 +17,7 @@
       "mode": "100644"
     },
     "README.md": {
-      "sha256": "aeddcd63b8aae000e338b3e9c164d6b4bfcdb290ae8712e6b1a50a6310530a3d",
+      "sha256": "f6f35335d43d462097da628c9e1e61ab9150530de849406b9a1220099c3e615f",
       "mode": "100644"
     },
     "THIRD_PARTY_NOTICES.md": {
@@ -581,7 +581,7 @@
       "mode": "100644"
     },
     "lib/components/canvas/_canvas_painter.dart": {
-      "sha256": "3ef9a3065b82ee48768f6da872ce1d33404c4b9ccb9202c1290bcf013c91b73c",
+      "sha256": "77aeaf6a32bc7bd6a92fe293e87799142ad7fe5002458feae5d35d500b1b68f9",
       "mode": "100644"
     },
     "lib/components/canvas/_circle_stroke.dart": {
@@ -597,7 +597,7 @@
       "mode": "100644"
     },
     "lib/components/canvas/canvas.dart": {
-      "sha256": "937aae2ca2a200df3c223861baeccb3944151c1390a935d9dc648ca1235b6bc4",
+      "sha256": "465d8cbc48d15e3f90aa509d8e91362eea9659ac7a9b3ac6114d34b345dbae27",
       "mode": "100644"
     },
     "lib/components/canvas/canvas_background_preview.dart": {
@@ -605,7 +605,7 @@
       "mode": "100644"
     },
     "lib/components/canvas/canvas_gesture_detector.dart": {
-      "sha256": "658b59abe72b4cc0d8d4b3efe405b75eb05df9dfd2780617b261f6beed9c3cee",
+      "sha256": "e18dc79f5caed9692a79f30f982d7b206a4a0c70d31d5781548f77a62f27433c",
       "mode": "100644"
     },
     "lib/components/canvas/canvas_image.dart": {
@@ -645,7 +645,7 @@
       "mode": "100644"
     },
     "lib/components/canvas/inner_canvas.dart": {
-      "sha256": "7f1e26f9387fe208f1c7696e111307a0a9eff4f5879747c6506aec4ddd3af658",
+      "sha256": "a759d36b44b9bc9628fa5c8d347565308f2797b52c6ffec156d393686a74c710",
       "mode": "100644"
     },
     "lib/components/canvas/interactive_canvas.dart": {
@@ -656,8 +656,16 @@
       "sha256": "7dc00a7fef2bdabbb6c0ef55edef84df2f419c998fd8f5fd46aac87c690ae055",
       "mode": "100644"
     },
+    "lib/components/canvas/page_ink_cache.dart": {
+      "sha256": "bbf47ed3e8634e385f23f41832b49550f933832d5594407c4f6e311d99e0d00c",
+      "mode": "100644"
+    },
     "lib/components/canvas/page_link_layer.dart": {
       "sha256": "8f95e3dd8c76f3954b390a2ea8ba4eaf1a736359a0288f0b0bd6feddb2ff5302",
+      "mode": "100644"
+    },
+    "lib/components/canvas/page_widget_memo.dart": {
+      "sha256": "5f9156cff12202fb52c7da623d43296444c5d2784bdf50832a83b13b730e64c5",
       "mode": "100644"
     },
     "lib/components/canvas/pencil_shader.dart": {
@@ -666,6 +674,10 @@
     },
     "lib/components/canvas/save_indicator.dart": {
       "sha256": "744d4109f71296cdf727e27242ca666e0ad25ff99e6a60229766d07feec71327",
+      "mode": "100644"
+    },
+    "lib/components/canvas/stroke_ink.dart": {
+      "sha256": "72754a7bb23310d19298ddd6598e3a37b5746afe94047d823c35d968856af7c3",
       "mode": "100644"
     },
     "lib/components/canvas/stroke_stabiliser.dart": {
@@ -2225,7 +2237,7 @@
       "mode": "100644"
     },
     "lib/pages/editor/editor.dart": {
-      "sha256": "5a3234d7a4ed291606a8c532bdf428650a2e2b0f5f47bcdc0b76e49631bf9d6d",
+      "sha256": "35c175648ad2295c721645840a7af2eec31c0ab02cac7aeb7441f3f0ff9dd676",
       "mode": "100644"
     },
     "lib/pages/editor/editor_actions.dart": {
@@ -2273,7 +2285,7 @@
       "mode": "100644"
     },
     "lib/pages/editor/ink_timing_replay.dart": {
-      "sha256": "1bba828ff0d4134b3e8fa7daa4d6c66010d5378c0fe74656f2b1e3d05e8ca1e2",
+      "sha256": "f76e6a6a578524b35219cb289473f38a27b1f0bcc88034f94df28c9169da36eb",
       "mode": "100644"
     },
     "lib/pages/editor/link_dialog.dart": {

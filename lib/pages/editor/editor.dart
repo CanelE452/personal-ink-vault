@@ -1302,7 +1302,7 @@ class EditorState extends State<Editor> implements EditorInkHost {
       ),
     );
     createPage(currentPageIndex);
-    coreInfo.pages[currentPageIndex].images.addAll(images);
+    setState(() => coreInfo.pages[currentPageIndex].images.addAll(images));
     autosaveAfterDelay();
 
     return images.length;
@@ -1977,6 +1977,7 @@ class EditorState extends State<Editor> implements EditorInkHost {
       },
       currentTool: currentTool,
       currentScale: _transformationController.value.approxScale,
+      cacheInk: true,
       linkLayer: PageLinkLayer(
         links: page.links,
         pageSize: page.size,
