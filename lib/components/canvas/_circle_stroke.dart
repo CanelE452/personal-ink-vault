@@ -151,4 +151,16 @@ class CircleStroke extends Stroke {
     center: center,
     radius: radius,
   );
+
+  @override
+  CircleStroke scaledCopy(double scale, Offset anchor) => CircleStroke(
+    color: color,
+    pressureEnabled: pressureEnabled,
+    options: options.copyWith(size: options.size * scale),
+    pageIndex: pageIndex,
+    page: page,
+    toolId: toolId,
+    center: anchor + (center - anchor) * scale,
+    radius: radius * scale,
+  )..style = style;
 }

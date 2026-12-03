@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show BuildContext, InheritedWidget;
 import 'package:saber/data/planner/planner_models.dart';
 import 'package:saber/data/user_error.dart';
 
@@ -34,6 +35,22 @@ abstract interface class HandwritingRecognizer {
     String language = 'ko',
     required Size area,
   });
+}
+
+/// Gives the widgets below the app's [HandwritingRecognizer] (the editor's
+/// lasso reads it; without one it takes [PlatformHandwritingRecognizer.shared]).
+class HandwritingRecognizerScope extends InheritedWidget {
+  const new({super.key, required this.recognizer, required super.child});
+
+  final HandwritingRecognizer recognizer;
+
+  static HandwritingRecognizer? maybeOf(BuildContext context) => context
+      .getInheritedWidgetOfExactType<HandwritingRecognizerScope>()
+      ?.recognizer;
+
+  @override
+  bool updateShouldNotify(HandwritingRecognizerScope oldWidget) =>
+      recognizer != oldWidget.recognizer;
 }
 
 class HandwritingUnavailable implements Exception {

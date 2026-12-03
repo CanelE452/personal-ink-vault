@@ -23,6 +23,7 @@ class KitSquareButton extends StatelessWidget {
     this.corner,
     this.width,
     this.iconShift = 0,
+    this.iconDrawing,
   });
 
   final KitIconName icon;
@@ -44,6 +45,9 @@ class KitSquareButton extends StatelessWidget {
   /// icon sits from the centre then.
   final double? width;
   final double iconShift;
+
+  /// Drawn instead of [icon]'s drawing ([KitIcon.drawing]).
+  final String? iconDrawing;
 
   @override
   Widget build(BuildContext context) {
@@ -81,6 +85,7 @@ class KitSquareButton extends StatelessWidget {
                         strokeWidth: iconStroke,
                         color: ink,
                         selected: selected,
+                        drawing: iconDrawing,
                       ),
                     ),
                     ?corner,
@@ -206,6 +211,7 @@ class KitPillButton extends StatelessWidget {
     required this.tooltip,
     this.onPressed,
     this.selected = false,
+    this.iconDrawing,
   });
 
   final KitIconName icon;
@@ -213,9 +219,13 @@ class KitPillButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool selected;
 
+  /// Drawn instead of [icon]'s drawing ([KitIcon.drawing]).
+  final String? iconDrawing;
+
   @override
   Widget build(BuildContext context) => KitSquareButton(
     icon: icon,
+    iconDrawing: iconDrawing,
     tooltip: tooltip,
     size: KitTokens.pillButton,
     radius: KitTokens.pillButtonRadius,

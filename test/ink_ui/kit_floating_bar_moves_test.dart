@@ -6,7 +6,6 @@ import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/laser_pointer.dart';
 import 'package:saber/data/tools/pen.dart';
-import 'package:saber/data/tools/shape_pen.dart';
 
 import '../utils/shown.dart';
 import 'floating_bar_harness.dart';
@@ -33,7 +32,7 @@ void main() {
   testWidgets('it grows from the button that shows it and goes back there', (
     tester,
   ) async {
-    final host = await pumpBar(tester, ShapePen());
+    final host = await pumpBar(tester, LaserPointer.currentLaserPointer);
     // the toolbar's pen button, its middle at 225 across (values §14-4)
     host.growFrom.value = 225;
     host.pick(Pen.fountainPen());
@@ -123,7 +122,7 @@ void main() {
       expect(tester.getRect(toolPill), const Rect.fromLTWH(96, 10, 254, 40));
       expect(_fade(tester), (start: false, end: true));
 
-      final pencil = tester.getRect(barKey('floating-bar-pen-pencil'));
+      final shapes = tester.getRect(barKey('floating-bar-slot-shapes'));
       await tester.drag(toolPill, const Offset(-40, 0));
       await tester.pumpAndSettle();
       expect(_fade(tester), (start: true, end: true));
@@ -133,8 +132,8 @@ void main() {
       expect(tester.getRect(undoPill), const Rect.fromLTWH(10, 10, 80, 40));
       expect(tester.getRect(toolPill), const Rect.fromLTWH(96, 10, 254, 40));
       expect(
-        tester.getRect(barKey('floating-bar-pen-pencil')).left,
-        lessThan(pencil.left),
+        tester.getRect(barKey('floating-bar-slot-shapes')).left,
+        lessThan(shapes.left),
       );
       // the 6 between the pills is still the page's
       expect(stows.floatingBarPosition.value, 'top');

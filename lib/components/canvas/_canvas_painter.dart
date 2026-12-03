@@ -178,7 +178,7 @@ class CanvasPainter extends CustomPainter {
   }
 
   void _drawSelection(Canvas canvas) {
-    if (currentSelection == null) return;
+    if (!(currentSelection?.showsLoop ?? false)) return;
 
     // draw translucent fill
     canvas.drawPath(

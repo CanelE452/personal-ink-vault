@@ -9,11 +9,11 @@ import 'package:sbn/tool_id.dart';
 
 /// The pen panel's pen for [tool], null for tools that are not one of its
 /// pens (shape pen, eraser, lasso, ...). The two highlighters are one tool:
-/// a [Highlighter] with a round nib is the round one, any other the flat one
-/// (the infinite note's highlighter too).
+/// a highlighter pen with a round nib ([Pen.nib]; a [Highlighter]'s or the
+/// infinite note's) is the round one, any other the flat one.
 KitPenKind? penKindOf(Tool tool) {
   if (tool.toolId == ToolId.highlighter) {
-    return tool is Highlighter && tool.nib == InkNib.round
+    return tool is Pen && tool.nib == InkNib.round
         ? KitPenKind.highlighterRound
         : KitPenKind.highlighterChisel;
   }

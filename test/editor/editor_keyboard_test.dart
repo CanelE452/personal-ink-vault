@@ -559,7 +559,10 @@ void main() {
     editor.cancelAutosaveAndMarkSaved();
   });
 
-  testWidgets('Ctrl+Shift+Z in the text box is its redo, not the ink\'s', (
+  // Task 17 (task 16 carried): the text's own undo and redo bypassed the
+  // editor's history, so in a text box the keys are the editor's undo and
+  // redo, which undo typing step by step as well.
+  testWidgets('Ctrl+Shift+Z in the text box is the editor\'s redo', (
     tester,
   ) async {
     final editor = await mountAlone(tester);
@@ -575,7 +578,12 @@ void main() {
     await tester.pump();
     expect(editor.coreInfo.pages.first.quill.focusNode.hasFocus, isTrue);
     await pressCtrlShiftZ(tester);
-    expect(strokes(editor), 0, reason: 'the key stays with the text box');
+    expect(strokes(editor), 1, reason: 'the editor redid the stroke');
+    expect(
+      editor.coreInfo.pages.first.quill.focusNode.hasFocus,
+      isTrue,
+      reason: 'the text box keeps the focus',
+    );
     editor.cancelAutosaveAndMarkSaved();
   });
 

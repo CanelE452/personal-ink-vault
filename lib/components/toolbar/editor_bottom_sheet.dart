@@ -85,8 +85,9 @@ class _EditorBottomSheetState extends State<EditorBottomSheet> {
                 ElevatedButton(
                   onPressed: widget.coreInfo.isNotEmpty
                       ? () {
-                          widget.clearPage();
+                          // the sheet goes first: clearPage asks in a window
                           Navigator.pop(context);
+                          widget.clearPage();
                         }
                       : null,
                   child: Wrap(

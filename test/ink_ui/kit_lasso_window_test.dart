@@ -207,6 +207,7 @@ void main() {
     stows.selectInk.value = false;
     stows.selectHighlighter.value = false;
     stows.selectShapes.value = false;
+    stows.selectTextBoxes.value = false;
     publish(checked: AppActionIds.toolLasso);
     await pumpBar(tester);
     await openWindow(tester);
@@ -240,6 +241,44 @@ void main() {
     await tester.pump();
     expect(stows.selectInk.value, isTrue);
     expect(hint, findsNothing);
+    handle.dispose();
+  });
+
+  testWidgets('the lasso window lists 글상자', (tester) async {
+    final handle = tester.ensureSemantics();
+    publish(checked: AppActionIds.toolLasso);
+    await pumpBar(tester);
+    await openWindow(tester);
+    // the last row, right under 사진 and shaped like it, on at first
+    final boxes = row('textBoxes');
+    expect(tester.getSemantics(boxes).label, '글상자');
+    expect(toggled(tester, 'textBoxes'), Tristate.isTrue);
+    expect(tester.getTopLeft(boxes).dy, tester.getBottomLeft(row('images')).dy);
+    expect(tester.getSize(boxes), tester.getSize(row('images')));
+    expect(
+      tester.getBottomLeft(boxes).dy,
+      lessThanOrEqualTo(tester.getBottomLeft(window).dy),
+    );
+    // off: the lasso leaves boxes
+    await tester.tap(boxes);
+    await tester.pump();
+    expect(stows.selectTextBoxes.value, isFalse);
+    expect(toggled(tester, 'textBoxes'), Tristate.isFalse);
+    // on again, and the only one on: it stays on and the window says so
+    await tester.tap(boxes);
+    await tester.pump();
+    for (final id in ['ink', 'highlighter', 'shape', 'images']) {
+      await tester.tap(row(id));
+      await tester.pump();
+    }
+    expect(stows.selectImages.value, isFalse);
+    final data = tester.getSemantics(boxes).getSemanticsData();
+    expect(data.flagsCollection.isEnabled, Tristate.isFalse);
+    expect(data.hint, '하나는 켜 두어야 합니다.');
+    await tester.tap(boxes);
+    await tester.pump();
+    expect(stows.selectTextBoxes.value, isTrue);
+    expect(find.byKey(const ValueKey('lasso-target-hint')), findsOneWidget);
     handle.dispose();
   });
 

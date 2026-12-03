@@ -29,14 +29,21 @@ import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/_tool.dart';
 import 'package:saber/data/tools/eraser.dart';
 import 'package:saber/data/tools/pen.dart';
+import 'package:saber/data/tools/shape_pen.dart';
 
 /// The floating bar (preview `#fbar`, 8th draft f): the undo pill and the
 /// tool pill, across the top of the canvas area or upright at its left
-/// (`stows.floatingBarPosition`). With a pen or the highlighter in hand the
-/// tool pill holds the four pens, the width and the colours; with the eraser
-/// its kind chip, 「고급 설정」 and three sizes (10th draft). The lasso, the
-/// shape pen, the text box and the laser pointer have no bar (the lasso's
-/// window hangs from its toolbar button).
+/// (`stows.floatingBarPosition`). With a pen, a highlighter or the shape pen
+/// in hand the tool pill holds the tool slots (pen, highlighter, shapes;
+/// Task 15b, preview 1-g `#fbarslots`), the width and the colours; with the
+/// eraser its kind chip, 「고급 설정」 and three sizes (10th draft). The
+/// lasso, the text box and the laser pointer have no bar (the lasso's window
+/// hangs from its toolbar button).
+///
+/// A slot's first press takes its tool up (the pen and highlighter slots
+/// the last one of theirs, [InkToolState.lastPen]); pressed again, the pen
+/// and highlighter slots open their pen window, where the pen kinds are
+/// chosen. The shape slot runs 「도형」 from the actions and opens nothing.
 ///
 /// The host lays it over the canvas area with `Positioned.fill`; taps beside
 /// the pills reach the canvas. The bar follows the action registry, the
@@ -55,7 +62,11 @@ import 'package:saber/data/tools/pen.dart';
 /// undo pill stays and only the tools slide, faded at the end they run past.
 ///
 /// Task 18: the pens, eraser kinds and settings offered are the ones the
-/// document's ink engine has ([engine]).
+/// document's ink engine has ([engine]). A host with its own pens (the
+/// infinite note) has the same slots (stage 2 final review, the user's
+/// 2026-12-02 「펜 종류는 펜 창에서만」): its pen window offers its pens, and
+/// its tool state ([InkToolHost.toolState]) keeps its last pen and
+/// highlighter for the slots to take up.
 class KitFloatingBar extends StatefulWidget {
   const new({
     super.key,
@@ -66,6 +77,7 @@ class KitFloatingBar extends StatefulWidget {
     this.growFrom,
     this.strokeAt,
     this.engine = InkEngineSupport.editor,
+    this.targetCounts,
   });
 
   /// The document: the tool in hand, and where a tool, colour or width
@@ -93,23 +105,39 @@ class KitFloatingBar extends StatefulWidget {
   /// What the document's ink engine has.
   final InkEngineSupport engine;
 
+  /// The page in view's things by kind: the eraser window's counts and
+  /// buttons ([FloatingBarEraserPill.counts]).
+  final InkTargetCounts? targetCounts;
+
   @override
   State<KitFloatingBar> createState() => _KitFloatingBarState();
 }
 
-/// Whether the bar shows for [tool].
-bool _shows(Tool tool) => isInkTool(tool) || tool is Eraser;
+/// Whether the floating bar shows for [tool]: the pens, the highlighters,
+/// the eraser and the shape pen. The editor asks it too.
+bool floatingBarShowsFor(Tool tool) =>
+    isInkTool(tool) || tool is Eraser || tool is ShapePen;
 
 /// Whether [bar] is shown now.
-bool _on(KitFloatingBar bar) => bar.visible && _shows(bar.host.toolState.tool);
+bool _on(KitFloatingBar bar) =>
+    bar.visible && floatingBarShowsFor(bar.host.toolState.tool);
 
-KitIconName _penIcon(KitPenKind kind) => switch (kind) {
-  KitPenKind.fountain || KitPenKind.calligraphy => KitIconName.fountain,
-  KitPenKind.finePen => KitIconName.ball,
-  KitPenKind.pencil => KitIconName.pencil,
-  KitPenKind.brush => KitIconName.brush,
+/// The icon of [kind]'s button: the calligraphy pen's is the fountain pen
+/// icon with a flat nib ([kitCalligraphyDrawing]).
+({KitIconName icon, String? drawing}) _penGlyph(
+  KitPenKind kind, {
+  required bool selected,
+}) => switch (kind) {
+  KitPenKind.calligraphy => (
+    icon: KitIconName.fountain,
+    drawing: kitCalligraphyDrawing(selected: selected),
+  ),
+  KitPenKind.fountain => (icon: KitIconName.fountain, drawing: null),
+  KitPenKind.finePen => (icon: KitIconName.ball, drawing: null),
+  KitPenKind.pencil => (icon: KitIconName.pencil, drawing: null),
+  KitPenKind.brush => (icon: KitIconName.brush, drawing: null),
   KitPenKind.highlighterChisel ||
-  KitPenKind.highlighterRound => KitIconName.marker,
+  KitPenKind.highlighterRound => (icon: KitIconName.marker, drawing: null),
 };
 
 /// The four dots' colours: the recent colours in their places, as far as
@@ -526,6 +554,7 @@ class _KitFloatingBarState extends State<KitFloatingBar>
                     raised: raised,
                     scrollController: _toolScroll,
                     engine: widget.engine,
+                    counts: widget.targetCounts,
                   ),
                   final Pen pen => _penPill(pen, axis, raised),
                   _ => const SizedBox.shrink(),
@@ -569,39 +598,19 @@ class _KitFloatingBarState extends State<KitFloatingBar>
     );
   }
 
-  /// The bar's pens ([InkEngineSupport.barPenKinds]; one button holds either
-  /// highlighter), the width, the four colours and 「색 만들기」.
+  /// The tool slots, the width in hand, the four colours and 「색 만들기」.
   Widget _penPill(Pen pen, Axis axis, bool raised) {
-    final inHand = penKindOf(pen);
-    bool chosen(KitPenKind kind) =>
-        kind == inHand ||
-        (kind.isHighlighter && (inHand?.isHighlighter ?? false));
     return KitPill(
       key: const ValueKey('floating-bar-tool-pill'),
       direction: axis,
       raised: raised,
       scrollController: _toolScroll,
       children: [
-        for (final kind in widget.engine.barPenKinds)
-          FloatingBarAnchor(
-            anchor: _anchor(kind.previewId),
-            axis: axis,
-            child: KitPillButton(
-              key: ValueKey('floating-bar-pen-${kind.previewId}'),
-              icon: _penIcon(kind),
-              tooltip: kind.label,
-              selected: chosen(kind),
-              onPressed: () {
-                if (chosen(kind)) {
-                  unawaited(_openPenPanel(kind, axis));
-                } else {
-                  widget.host.selectTool(
-                    widget.engine.toolFor(kind, widget.host.toolState),
-                  );
-                }
-              },
-            ),
-          ),
+        // 「도형」 comes and goes with the actions
+        ListenableBuilder(
+          listenable: widget.actions,
+          builder: (context, _) => _slots(pen, axis),
+        ),
         floatingBarDivider(axis),
         FloatingBarAnchor(
           anchor: _anchor('width'),
@@ -662,16 +671,84 @@ class _KitFloatingBarState extends State<KitFloatingBar>
     );
   }
 
-  /// The colour dots as the page shows them; a press keeps the colour itself.
-  Widget _dots(BuildContext context, Pen pen, Axis axis) {
-    final invert = inkInverted(context);
-    final chosen = pen.color.withValues(alpha: 1);
+  /// The tool slots (preview 1-g): pen, highlighter and, with 「도형」
+  /// among the actions (the editor's), shapes.
+  Widget _slots(Pen pen, Axis axis) {
+    final state = widget.host.toolState;
+    final inHand = penKindOf(pen);
+    final penOn = inHand != null && !inHand.isHighlighter;
+    final highlighterOn = inHand?.isHighlighter ?? false;
+    final shapeOn = pen is ShapePen;
+    // the pen in hand, or the one the slot takes up
+    final penKind = penOn ? inHand : state.lastPenKind;
+    final glyph = _penGlyph(penKind, selected: penOn);
     return Flex(
       direction: axis,
       mainAxisSize: MainAxisSize.min,
       spacing: KitTokens.pillGap,
       children: [
-        for (final (i, c) in floatingBarDotColours().indexed)
+        FloatingBarAnchor(
+          anchor: _anchor('slot-pen'),
+          axis: axis,
+          child: KitPillButton(
+            key: const ValueKey('floating-bar-slot-pen'),
+            icon: glyph.icon,
+            iconDrawing: glyph.drawing,
+            tooltip: '펜: ${penKind.label}',
+            selected: penOn,
+            onPressed: () => penOn
+                ? unawaited(_openPenPanel('slot-pen', penKind, axis))
+                : widget.host.selectTool(state.lastPen),
+          ),
+        ),
+        FloatingBarAnchor(
+          anchor: _anchor('slot-highlighter'),
+          axis: axis,
+          child: KitPillButton(
+            key: const ValueKey('floating-bar-slot-highlighter'),
+            icon: KitIconName.marker,
+            tooltip: '형광펜',
+            selected: highlighterOn,
+            onPressed: () => highlighterOn
+                ? unawaited(_openPenPanel('slot-highlighter', inHand!, axis))
+                : widget.host.selectTool(state.lastHighlighter),
+          ),
+        ),
+        if (widget.actions.lookup(AppActionIds.toolShapes) != null)
+          Builder(
+            builder: (context) => KitPillButton(
+              key: const ValueKey('floating-bar-slot-shapes'),
+              icon: KitIconName.shapes,
+              tooltip: '도형',
+              selected: shapeOn,
+              // in hand, it opens no window and takes nothing up again
+              onPressed: shapeOn
+                  ? () {}
+                  : () => widget.actions.run(AppActionIds.toolShapes, context),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// The colour dots as the page shows them; a press keeps the colour itself.
+  /// With a highlighter in hand the editor's are highlighter colours (a host
+  /// with its own pens shares one colour between its pen and highlighter, so
+  /// it keeps the recent ones).
+  Widget _dots(BuildContext context, Pen pen, Axis axis) {
+    final invert = inkInverted(context);
+    final chosen = pen.color.withValues(alpha: 1);
+    final highlighter =
+        widget.engine.pens == null && (penKindOf(pen)?.isHighlighter ?? false);
+    final colours = highlighter
+        ? KitTokens.floatingBarHighlighterColors
+        : floatingBarDotColours();
+    return Flex(
+      direction: axis,
+      mainAxisSize: MainAxisSize.min,
+      spacing: KitTokens.pillGap,
+      children: [
+        for (final (i, c) in colours.indexed)
           KitColorDot(
             key: ValueKey('floating-bar-colour-$i'),
             color: visibleInk(c, invert),
@@ -695,9 +772,11 @@ class _KitFloatingBarState extends State<KitFloatingBar>
     if (mounted) setState(() {});
   }
 
-  Future<void> _openPenPanel(KitPenKind kind, Axis axis) async {
+  /// The pen window for [kind]'s pens (the highlighters' for a highlighter),
+  /// opened at the anchor [at].
+  Future<void> _openPenPanel(String at, KitPenKind kind, Axis axis) async {
     await _open(
-      kind.previewId,
+      at,
       axis,
       (context) => KitPenPanel(
         kind: kind.isHighlighter

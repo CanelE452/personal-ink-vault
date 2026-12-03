@@ -3,7 +3,6 @@ import 'dart:ui' show Color;
 import 'package:flutter/foundation.dart';
 import 'package:saber/components/kit/kit_pen_art.dart';
 import 'package:saber/data/ink/pen_kind.dart';
-import 'package:saber/data/ink/stroke_style.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/_tool.dart';
 import 'package:saber/data/tools/highlighter.dart';
@@ -36,7 +35,43 @@ class InkToolState extends ChangeNotifier {
   /// highlighter, each made the first time it is asked for.
   final _newPens = <KitPenKind, Pen>{};
 
+  /// The last pen (not a highlighter) and the last highlighter in hand; the
+  /// shape pen is neither.
+  Pen? _lastPen;
+  Pen? _lastHighlighter;
+
   Tool get tool => _tool;
+
+  /// The kind of [lastPen]. Before any pen is in hand, the pen button's last
+  /// kind (`stows.lastPenFamily`, which also holds the shape pen: then the
+  /// fine-nib pen).
+  KitPenKind get lastPenKind {
+    if (_lastPen case final pen?) return penKindOf(pen)!;
+    final family = stows.lastPenFamily.value;
+    for (final kind in KitPenKind.values) {
+      if (!kind.isHighlighter && kind.toolId == family) return kind;
+    }
+    return KitPenKind.fountain;
+  }
+
+  /// The pen the floating bar's pen slot takes up: the last one in hand, so
+  /// it keeps its width and colour, else the pen for [lastPenKind]. Reading
+  /// it does not change `_lastPen`.
+  Tool get lastPen => _lastPen ?? penFor(lastPenKind);
+
+  /// The kind of [lastHighlighter]. Before any is in hand, the one saved
+  /// (`stows.lastHighlighterKind`).
+  KitPenKind get lastHighlighterKind {
+    if (_lastHighlighter case final pen?) return penKindOf(pen)!;
+    return stows.lastHighlighterKind.value ==
+            KitPenKind.highlighterRound.previewId
+        ? KitPenKind.highlighterRound
+        : KitPenKind.highlighterChisel;
+  }
+
+  /// The highlighter the floating bar's highlighter slot takes up, as
+  /// [lastPen].
+  Tool get lastHighlighter => _lastHighlighter ?? penFor(lastHighlighterKind);
 
   /// The colour, size, stabilisation, opacity (0 to 255) and line of the pen
   /// in hand, or of the last pen while another tool is (the eraser, the
@@ -108,12 +143,20 @@ class InkToolState extends ChangeNotifier {
     _size = pen.options.size;
     _stabiliser = pen.options.streamline;
     final style = pen.style;
-    _alpha = style.alpha ?? defaultAlphaOf(pen.toolId);
+    _alpha = style.alpha ?? pen.defaultAlpha;
     _lineStyle = style.lineStyle;
     // a pen of a kind kept here that came in hand another way (the pen box,
     // the editor's start) is the one picked up from now on
     if (penKindOf(pen) case final kind? when _keptHere(kind)) {
       _newPens[kind] = pen;
+    }
+    // the floating bar's slots take these up again
+    if (penKindOf(pen) case final kind?) {
+      if (kind.isHighlighter) {
+        _lastHighlighter = pen;
+      } else {
+        _lastPen = pen;
+      }
     }
   }
 

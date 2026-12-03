@@ -11,26 +11,36 @@ import 'package:saber/components/kit/kit_tokens.dart';
 /// A window's contents: its title, then [children], [KitTokens.penPanelWidth]
 /// wide.
 class ToolWindow extends StatelessWidget {
-  const new({super.key, required this.title, required this.children});
+  const new({
+    super.key,
+    required this.title,
+    required this.children,
+    this.titleBottom = KitTokens.toolWindowTitlePadBottom,
+    this.bottom = KitTokens.toolWindowPadBottom,
+  });
 
   final String title;
   final List<Widget> children;
+
+  /// The space under the title and under the last child.
+  final double titleBottom;
+  final double bottom;
 
   @override
   Widget build(BuildContext context) => SizedBox(
     width: KitTokens.penPanelWidth,
     child: Padding(
-      padding: const EdgeInsets.only(bottom: KitTokens.toolWindowPadBottom),
+      padding: EdgeInsets.only(bottom: bottom),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
               KitTokens.toolWindowPadH,
               KitTokens.toolWindowTitlePadTop,
               KitTokens.toolWindowPadH,
-              KitTokens.toolWindowTitlePadBottom,
+              titleBottom,
             ),
             child: _exactLine(
               KitText(
@@ -229,10 +239,11 @@ class _Card extends StatelessWidget {
   }
 }
 
-/// A switch row (`.e10row`): [icon] if any, the name, the switch. While
-/// [lockedReason] is set (the last target on) the switch cannot go off: it
-/// keeps its look, screen readers hear it cannot be changed and why, and a
-/// tap calls [onLocked] instead.
+/// A switch row (`.e10row`): [icon] if any, the name, [count] if any (the
+/// 12th draft's `.r2row .n`, 「6개」), the switch. While [lockedReason] is
+/// set (the last target on) the switch cannot go off: it keeps its look,
+/// screen readers hear it cannot be changed and why, and a tap calls
+/// [onLocked] instead.
 class ToolSwitchRow extends StatelessWidget {
   const new({
     super.key,
@@ -240,6 +251,7 @@ class ToolSwitchRow extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.icon,
+    this.count,
     this.lockedReason,
     this.onLocked,
   });
@@ -248,6 +260,7 @@ class ToolSwitchRow extends StatelessWidget {
   final bool value;
   final ValueChanged<bool> onChanged;
   final KitIconName? icon;
+  final String? count;
   final String? lockedReason;
   final VoidCallback? onLocked;
 
@@ -255,11 +268,13 @@ class ToolSwitchRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final locked = lockedReason != null;
     final icon = this.icon;
+    final count = this.count;
     return Semantics(
       container: true,
       toggled: value,
       enabled: !locked,
       label: label,
+      value: count,
       hint: lockedReason,
       onTap: locked ? null : () => onChanged(!value),
       excludeSemantics: true,
@@ -295,6 +310,20 @@ class ToolSwitchRow extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (count != null)
+                  KitText(
+                    count,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontSize: KitTokens.eraserCountSize,
+                      height: KitTokens.toolWindowLine,
+                      color: KitTokens.eraserCountInk,
+                      fontWeight: FontWeight.w400,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                      letterSpacing: 0,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
                 KitSwitch(value: value),
               ],
             ),
@@ -321,28 +350,35 @@ Widget _words(String text, {required TextStyle style, TextAlign? textAlign}) =>
 
 /// A grey line of help (`.e10help`): centred under the cards, or from the
 /// left under the rows ([left]).
-Widget toolWindowHelp(String text, {required Key key, bool left = false}) =>
-    Padding(
-      key: key,
-      padding: EdgeInsets.fromLTRB(
+/// [padding] replaces its own (the clear-page question's note).
+Widget toolWindowHelp(
+  String text, {
+  required Key key,
+  bool left = false,
+  EdgeInsets? padding,
+}) => Padding(
+  key: key,
+  padding:
+      padding ??
+      EdgeInsets.fromLTRB(
         KitTokens.toolWindowPadH,
         KitTokens.toolHelpPadTop,
         KitTokens.toolWindowPadH,
         left ? KitTokens.toolHelpPadBottomLeft : KitTokens.toolHelpPadBottom,
       ),
-      child: _words(
-        text,
-        textAlign: left ? TextAlign.start : TextAlign.center,
-        style: const TextStyle(
-          fontSize: KitTokens.toolHelpSize,
-          height: KitTokens.toolHelpHeight,
-          color: KitTokens.menuSub,
-          fontWeight: FontWeight.w400,
-          letterSpacing: 0,
-          decoration: TextDecoration.none,
-        ),
-      ),
-    );
+  child: _words(
+    text,
+    textAlign: left ? TextAlign.start : TextAlign.center,
+    style: const TextStyle(
+      fontSize: KitTokens.toolHelpSize,
+      height: KitTokens.toolHelpHeight,
+      color: KitTokens.menuSub,
+      fontWeight: FontWeight.w400,
+      letterSpacing: 0,
+      decoration: TextDecoration.none,
+    ),
+  ),
+);
 
 /// A red note (`.e10msg`): why a switch did not go off.
 Widget toolWindowMessage(String text, {required Key key}) => Padding(
@@ -455,4 +491,73 @@ class ToolWindowRedButton extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// A white button with a thin line inside (12th draft `.r2bt`): the eraser
+/// window's 「켠 대상 지우기 (N개)」 and, with [danger], its red-lettered
+/// 「쪽 비우기」. Without [onTap] it is dimmed and does nothing.
+class ToolWindowButton extends StatelessWidget {
+  const new({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.danger = false,
+  });
+
+  final String label;
+  final VoidCallback? onTap;
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(KitTokens.eraserButtonRadius),
+      side: const BorderSide(
+        color: KitTokens.eraserButtonEdge,
+        width: KitTokens.eraserButtonEdgeWidth,
+      ),
+    );
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      label: label,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Opacity(
+        opacity: onTap == null ? KitTokens.eraserButtonOffOpacity : 1,
+        child: Material(
+          color: KitTokens.eraserButtonBg,
+          shape: shape,
+          child: InkWell(
+            customBorder: shape,
+            onTap: onTap,
+            child: SizedBox(
+              height: KitTokens.eraserButtonHeight,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: KitTokens.eraserButtonPadH,
+                ),
+                child: Center(
+                  widthFactor: 1,
+                  child: KitText(
+                    label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontSize: KitTokens.eraserButtonTextSize,
+                      height: KitTokens.lineHeightOne,
+                      color: danger ? KitTokens.danger : KitTokens.menuInk,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -91,7 +91,7 @@ class _KitPenPanelState extends State<KitPenPanel> {
   /// The stabilisation shown, in percent.
   late final ValueNotifier<int> _stab;
 
-  /// The opacity shown, in percent of the pen's own ([defaultAlphaOf]).
+  /// The opacity shown, in percent of the pen's own ([Pen.defaultAlpha]).
   late final ValueNotifier<int> _opacity;
 
   /// The pen [_level] and [_stab] were read from.
@@ -161,12 +161,18 @@ class _KitPenPanelState extends State<KitPenPanel> {
   }
 
   /// The opacity of the pen in hand in percent of its own: the highlighter's
-  /// 100 of 255 is 100, so the default sits on the slider's end.
+  /// 100 of 255 is 100 (the infinite note's 77), so the default sits on the
+  /// slider's end.
   int get _opacityNow {
     final state = widget.host.toolState;
-    return (state.alpha * 100 / defaultAlphaOf(state.tool.toolId))
-        .round()
-        .clamp(KitTokens.opacityMin, KitTokens.opacityMax);
+    final own = switch (state.tool) {
+      final Pen pen => pen.defaultAlpha,
+      final tool => defaultAlphaOf(tool.toolId),
+    };
+    return (state.alpha * 100 / own).round().clamp(
+      KitTokens.opacityMin,
+      KitTokens.opacityMax,
+    );
   }
 
   @override
@@ -229,7 +235,7 @@ class _KitPenPanelState extends State<KitPenPanel> {
   void _keepOpacity(int percent) {
     final pen = _pen;
     if (pen == null || percent == _opacityNow) return;
-    widget.host.setAlpha((defaultAlphaOf(pen.toolId) * percent / 100).round());
+    widget.host.setAlpha((pen.defaultAlpha * percent / 100).round());
     _refresh();
   }
 
@@ -405,7 +411,7 @@ class _KitPenPanelState extends State<KitPenPanel> {
                         ruler: _penSettings && straightLineOf(k),
                         level: _level,
                         onTap: () => _choose(k),
-                        alpha: k == chosen && pen!.opacityStow != null
+                        alpha: k == chosen && pen!.hasOpacity
                             ? _opacity.value / 100
                             : 1,
                         dash: k == chosen
@@ -449,7 +455,7 @@ class _KitPenPanelState extends State<KitPenPanel> {
                     label: '굵기',
                     decreaseLabel: '가늘게',
                     increaseLabel: '굵게',
-                    markColor: pen.opacityStow == null
+                    markColor: !pen.hasOpacity
                         ? ink
                         : ink.withValues(alpha: _opacity.value / 100),
                     markDiameter: kind == null
@@ -459,8 +465,8 @@ class _KitPenPanelState extends State<KitPenPanel> {
                 ),
               ),
             ),
-            if (pen.opacityStow != null) _opacityRow(ink),
-            if (pen.lineStyleStow != null) _lineStyles(),
+            if (pen.hasOpacity) _opacityRow(ink),
+            if (pen.hasLineStyle) _lineStyles(),
             // an ink pen's own straight line and 수평/수직 (the controller's
             // ruling: the same row for every ink pen); the shape pen has
             // neither

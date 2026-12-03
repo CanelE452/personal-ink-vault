@@ -11,6 +11,7 @@ import 'package:saber/components/ink_ui/kit_zoom_badge.dart';
 import 'package:saber/components/ink_ui/pen_panel/size_level.dart';
 import 'package:saber/components/kit/kit_icon.dart';
 import 'package:saber/components/kit/kit_motion.dart';
+import 'package:saber/components/kit/kit_pen_art.dart';
 import 'package:saber/components/kit/kit_pill.dart';
 import 'package:saber/components/kit/kit_tokens.dart';
 import 'package:saber/data/actions/app_action_ids.dart';
@@ -61,7 +62,8 @@ void main() {
 
   test('invalid document schema and nonfinite points are rejected', () {
     expect(
-      () => InfiniteDocument.fromJson({'version': 2, 'strokes': []}),
+      // version 2 is the new pens' (stage 2 Task 27); 3 is not known
+      () => InfiniteDocument.fromJson({'version': 3, 'strokes': []}),
       throwsFormatException,
     );
     final json = InfiniteDocument(strokes: [stroke()]).toJson();
@@ -129,7 +131,8 @@ void main() {
     tester,
   ) async {
     final key = await mount(tester, size: const Size(360, 640));
-    await press(tester, byKey('floating-bar-pen-fountain'));
+    // the pen in hand: its slot opens the pen window
+    await press(tester, byKey('floating-bar-slot-pen'));
     // + to the end: the old menu's widest, 8
     for (var i = 0; i < 20; i++) {
       final plus = find.byTooltip('굵게');
@@ -141,7 +144,7 @@ void main() {
     await tester.tapAt(const Offset(350, 630));
     await tester.pumpAndSettle();
     await draw(tester, [const Offset(60, 300), const Offset(90, 300)]);
-    await press(tester, byKey('floating-bar-pen-hlchisel'));
+    await takePen(tester, KitPenKind.highlighterChisel);
     await draw(tester, [const Offset(60, 400), const Offset(90, 400)]);
     expect(key.currentState!.document.strokes.map((stroke) => stroke.width), [
       8,
@@ -179,10 +182,11 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    // the old quick widths 1 · 2.5 · 5, highlighter five times
+    // the old quick widths 1 · 2.5 · 5, highlighter five times (the
+    // round one, version 1's, drawn as version 1 drew it)
     await width(sizeToLevel(1, min: 1, max: 8));
     await draw(tester, [const Offset(40, 160), const Offset(90, 160)]);
-    await press(tester, byKey('floating-bar-pen-hlchisel'));
+    await takePen(tester, KitPenKind.highlighterRound);
     await draw(tester, [const Offset(40, 190), const Offset(90, 190)]);
     await width(sizeToLevel(25, min: 5, max: 40));
 
@@ -218,7 +222,7 @@ void main() {
     await gesture.up();
     await tester.pump();
 
-    await press(tester, byKey('floating-bar-pen-fountain'));
+    await takePen(tester, KitPenKind.fountain);
     await draw(tester, [const Offset(40, 250), const Offset(90, 250)]);
     await key.currentState!.save();
     final reopened = InfiniteDocument.fromJson(saved!.toJson()).strokes;
@@ -257,7 +261,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await press(tester, byKey('floating-bar-pen-hlchisel'));
+    await takePen(tester, KitPenKind.highlighterChisel);
     await press(tester, byKey('editor-tool-eraser'));
     await press(tester, byKey('editor-tool-pen'));
     expectNotPainted(layer, before);
@@ -268,7 +272,7 @@ void main() {
     final drawn = key.currentState!.document.strokes.last;
     expect(drawn.color, KitTokens.floatingBarDefaultColors[1].toARGB32());
     expect(drawn.width, 25);
-    expect(drawn.tool, InfiniteInkTool.highlighter);
+    expect(drawn.tool, InfiniteInkTool.highlighterChisel);
     expect(
       identical(paintCounts(layer).layers.first, before.layers.first),
       isFalse,

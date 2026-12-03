@@ -7,14 +7,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/components/canvas/canvas_gesture_detector.dart';
 import 'package:saber/components/canvas/interactive_canvas.dart';
 import 'package:saber/components/kit/kit_icon.dart';
-import 'package:saber/components/kit/kit_pen_art.dart';
 import 'package:saber/data/actions/app_action_ids.dart';
 import 'package:saber/data/actions/app_action_registry.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/eraser.dart';
-import 'package:saber/data/tools/pencil.dart';
+import 'package:saber/data/tools/highlighter.dart';
 import 'package:saber/data/tools/select.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/editor/editor.dart';
@@ -254,20 +253,18 @@ void main() {
     tester,
   ) async {
     final editor = await mountEditor(tester);
-    final button = find.byKey(
-      ValueKey('floating-bar-pen-${KitPenKind.pencil.previewId}'),
-    );
+    final button = find.byKey(const ValueKey('floating-bar-slot-highlighter'));
     final pill = tester.getRect(
       find.byKey(const ValueKey('floating-bar-tool-pill')),
     );
     final centre = tester.getCenter(button);
-    // the tip just under the bar, the badge up over the pencil button
+    // the tip just under the bar, the badge up over the highlighter slot
     final pen = await hover(tester, Offset(centre.dx - 27, pill.bottom + 2));
     expect(tester.getRect(badge).contains(centre), isTrue);
-    expect(editor.currentTool, isNot(isA<Pencil>()));
+    expect(editor.currentTool, isNot(isA<Highlighter>()));
     await tester.tapAt(centre, kind: PointerDeviceKind.stylus);
     await tester.pumpAndSettle();
-    expect(editor.currentTool, isA<Pencil>());
+    expect(editor.currentTool, isA<Highlighter>());
     await pen.removePointer();
     editor.cancelAutosaveAndMarkSaved();
   });

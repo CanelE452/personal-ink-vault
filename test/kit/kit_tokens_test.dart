@@ -309,6 +309,13 @@ void main() {
       Color(0xffffffff),
       Color(0xffe5484d),
     ]);
+    // Task 15b: the app's default highlighter colour, then preview 1-g COL.hl
+    expect(KitTokens.floatingBarHighlighterColors, const [
+      Color(0xffffe60f),
+      Color(0xfff29a86),
+      Color(0xff8fd694),
+      Color(0xff86b2ff),
+    ]);
     expect(KitTokens.floatingBarDockSnap, 96);
     expect(KitTokens.floatingBarInset, 10);
     expect(KitTokens.floatingBarGroupGap, 6);

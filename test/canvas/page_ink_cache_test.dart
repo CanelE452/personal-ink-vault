@@ -683,6 +683,37 @@ void main() {
       editor.cancelAutosaveAndMarkSaved();
     });
 
+    testWidgets('a partial erase drag draws paths and makes the pictures once '
+        'when lifted', (tester) async {
+      final editor = await mountEditor(tester);
+      await drag(tester, strokeA);
+      await drag(tester, strokeB);
+      expect(page.strokes, hasLength(2));
+      expect(cache(tester).lastPaintFromImages, isTrue);
+
+      stows.eraserMode.value = EraserMode.partial;
+      editor.rebuild(() => editor.currentTool = Eraser());
+      await tester.pump();
+      final made = cache(tester).imagesMade;
+      // down across stroke B, a frame at each move
+      final gesture = await tester.startGesture(
+        at(330, 270),
+        kind: PointerDeviceKind.stylus,
+      );
+      for (final y in const [290.0, 310.0, 330.0, 350.0, 370.0]) {
+        await gesture.moveTo(at(330, y));
+        await tester.pump();
+        expect(cache(tester).lastPaintFromImages, isFalse, reason: 'at $y');
+        expect(cache(tester).imagesMade, made, reason: 'at $y');
+      }
+      expect(page.strokes, hasLength(3), reason: 'B was cut in two');
+      await gesture.up();
+      await tester.pump();
+      expect(cache(tester).lastPaintFromImages, isTrue);
+      expect(cache(tester).imagesMade, made + cache(tester).images.length);
+      editor.cancelAutosaveAndMarkSaved();
+    });
+
     testWidgets('올가미로 옮긴 획이 새 자리에 보인다', (tester) async {
       final editor = await mountEditor(tester);
       await drag(tester, strokeA);

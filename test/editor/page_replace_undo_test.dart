@@ -272,6 +272,41 @@ void main() {
     editor.cancelAutosaveAndMarkSaved();
   });
 
+  testWidgets('inkswap between keeps the places', (tester) async {
+    final editor = await mountEditor(tester);
+    final page = editor.coreInfo.pages.first;
+    final [a, b, c] = [
+      for (var i = 0; i < 3; i++) line(editor, 0, 100.0 + i * 100),
+    ];
+    page.strokes.addAll([a, b, c]);
+    final before = List.of(page.strokes);
+    // the middle line in two, then the first one whole
+    expect(
+      Eraser(size: 10).partialEraseAt(const Offset(500, 200), page),
+      isTrue,
+    );
+    final [b1, b2] = page.strokes.sublist(1, 3);
+    page.strokes.remove(a);
+    final after = List.of(page.strokes);
+    expect(after, sameStrokes([b1, b2, c]));
+
+    final swap = InkSwap.strokesBetween(before, after);
+    expect(swap.removedStrokes.map((r) => r.$1), [0, 1]);
+    expect(swap.removedStrokes.map((r) => r.$2), sameStrokes([a, b]));
+    expect(swap.addedStrokes.map((r) => r.$1), [0, 1]);
+    expect(swap.addedStrokes.map((r) => r.$2), sameStrokes([b1, b2]));
+    expect(InkSwap.strokesBetween(before, before).isEmpty, isTrue);
+
+    expect(editor.pageList.recordReplace([(page: page, swap: swap)]), isTrue);
+    editor.undo();
+    await tester.pump();
+    expect(page.strokes, sameStrokes(before));
+    editor.redo();
+    await tester.pump();
+    expect(page.strokes, sameStrokes(after));
+    editor.cancelAutosaveAndMarkSaved();
+  });
+
   testWidgets('a replace whose page is gone does nothing', (tester) async {
     final editor = await mountEditor(tester);
     await fourPages(tester, editor);

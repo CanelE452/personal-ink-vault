@@ -18,6 +18,7 @@ import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/ink/pen_prefs.dart';
 import 'package:saber/data/ink/stroke_style.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/tools/eraser.dart';
 import 'package:saber/data/tools/highlighter.dart';
 import 'package:saber/data/tools/pen.dart';
 import 'package:saber/data/tools/stroke_properties.dart';
@@ -291,6 +292,51 @@ void main() {
     // The note's eraser and history are the editor's own; the quick note is
     // never given them. That the window's 실행 취소 leaves the note alone is
     // quick_note_window_test 「실행 취소 takes back the quick note's strokes」.
+  });
+
+  test("the quick note's partial eraser splits strokes and one undo "
+      'restores them', () async {
+    final previousMode = stows.eraserMode.value;
+    final previousFinger = stows.editorFingerDrawing.value;
+    addTearDown(() {
+      stows.eraserMode.value = previousMode;
+      stows.editorFingerDrawing.value = previousFinger;
+    });
+    stows.eraserMode.value = EraserMode.partial;
+    final note = await workspace.create('Lecture');
+    final quick = await open(note.id);
+    _draw(quick, _line(0, 0));
+    _draw(quick, _line(0, 50));
+    final page = quick.core.pages.single;
+    final before = List.of(page.strokes);
+
+    // One touch: down across the first line at 30, along beside it, and up
+    // across it at 70. The eraser (10) and half the line (2.5) reach 12.5.
+    quick.eraseAt(const Offset(30, -20));
+    quick.eraseAt(const Offset(30, 20));
+    quick.eraseAt(const Offset(70, 20));
+    quick.eraseAt(const Offset(70, -20));
+    quick.penUp();
+    final after = List.of(page.strokes);
+    expect(after, hasLength(4), reason: 'three pieces and the other line');
+    expect(after, isNot(contains(before.first)));
+    expect(after.last, same(before.last));
+    // the eraser's way is rubbed at places a little apart, so the edge of
+    // what it took is within a quarter of a unit of the band it swept
+    expect(after[1].points.first.x, closeTo(42.5, 0.25));
+    expect(after[1].points.last.x, closeTo(57.5, 0.25));
+
+    quick.undo();
+    expect(
+      page.strokes,
+      pairwiseCompare<Stroke, Stroke>(before, identical, 'the same stroke'),
+    );
+    expect(quick.history.canUndo, isTrue, reason: 'the two lines are left');
+    quick.redo();
+    expect(
+      page.strokes,
+      pairwiseCompare<Stroke, Stroke>(after, identical, 'the same stroke'),
+    );
   });
 
   test('two heads merge strokes', () async {

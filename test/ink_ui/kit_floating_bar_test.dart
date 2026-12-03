@@ -8,7 +8,6 @@ import 'package:saber/components/ink_ui/pen_panel/pen_panel_common.dart';
 import 'package:saber/components/ink_ui/pen_panel/size_level.dart';
 import 'package:saber/components/kit/kit_controls.dart';
 import 'package:saber/components/kit/kit_icon.dart';
-import 'package:saber/components/kit/kit_pen_art.dart';
 import 'package:saber/components/kit/kit_pill.dart';
 import 'package:saber/components/kit/kit_swatches.dart';
 import 'package:saber/components/kit/kit_tokens.dart';
@@ -16,7 +15,6 @@ import 'package:saber/data/actions/app_action.dart';
 import 'package:saber/data/actions/app_action_ids.dart';
 import 'package:saber/data/extensions/color_extensions.dart';
 import 'package:saber/data/flavor_config.dart';
-import 'package:saber/data/ink/pen_kind.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/_tool.dart';
 import 'package:saber/data/tools/eraser.dart';
@@ -46,101 +44,6 @@ final _palette = find.descendant(
 void main() {
   FlavorConfig.setup();
   tearDown(resetBarState);
-
-  testWidgets('tapping the chosen pen again opens the panel', (tester) async {
-    Pen.currentPen = Pen.fountainPen();
-    final host = await pumpBar(tester, Pen.currentPen);
-    expect(isOn(tester, 'floating-bar-pen-fountain'), isTrue);
-    await tester.tap(barKey('floating-bar-pen-fountain'));
-    await tester.pumpAndSettle();
-    final panel = tester.widget<KitPenPanel>(find.byType(KitPenPanel));
-    expect(panel.kind, KitPenPanelKind.pens);
-    expect(panel.host, same(host));
-    expect(panel.collapsed, same(host.collapsed));
-    expect(panel.actions, same(host.actions));
-    expect(host.tools, isEmpty);
-    // it opens at the button, under the bar
-    final window = find.byKey(const ValueKey('kit-pen-panel'));
-    expect(
-      tester.getTopLeft(window),
-      windowAt(tester, 'floating-bar-pen-fountain'),
-    );
-    await tester.tap(find.byKey(const ValueKey('pen-panel-close')));
-    await tester.pumpAndSettle();
-    expect(find.byType(KitPenPanel), findsNothing);
-    // the highlighter opens the highlighter panel; upright, beside the bar
-    host.pick(Highlighter.currentHighlighter);
-    stows.floatingBarPosition.value = 'left';
-    await tester.pumpAndSettle();
-    await tester.tap(barKey('floating-bar-pen-hlchisel'));
-    await tester.pumpAndSettle();
-    expect(
-      tester.widget<KitPenPanel>(find.byType(KitPenPanel)).kind,
-      KitPenPanelKind.highlighters,
-    );
-    expect(
-      tester.getTopLeft(window),
-      windowAt(tester, 'floating-bar-pen-hlchisel', upright: true),
-    );
-    expect(host.tools, isEmpty);
-  });
-
-  testWidgets('tapping another pen switches the tool without a panel', (
-    tester,
-  ) async {
-    Pen.currentPen = Pen.fountainPen();
-    final host = await pumpBar(tester, Pen.currentPen);
-    for (final (key, kind) in const [
-      ('floating-bar-pen-pen', KitPenKind.finePen),
-      ('floating-bar-pen-brush', KitPenKind.brush),
-      ('floating-bar-pen-pencil', KitPenKind.pencil),
-      ('floating-bar-pen-hlchisel', KitPenKind.highlighterChisel),
-      ('floating-bar-pen-fountain', KitPenKind.fountain),
-    ]) {
-      final before = host.tools.length;
-      await tester.tap(barKey(key));
-      await tester.pumpAndSettle();
-      expect(host.tools, hasLength(before + 1), reason: key);
-      expect(penKindOf(host.tools.last), kind);
-      expect(find.byType(KitPenPanel), findsNothing, reason: key);
-      // the bar follows the tool the host hands back
-      expect(isOn(tester, key), isTrue, reason: key);
-      expect(tooltipOf(tester, key), kind.label);
-    }
-    expect(isOn(tester, 'floating-bar-pen-pen'), isFalse);
-    expect(host.colors, isEmpty);
-  });
-
-  testWidgets('the bar offers the brush and one highlighter button', (
-    tester,
-  ) async {
-    Pen.currentPen = Pen.fountainPen();
-    final host = await pumpBar(tester, Pen.currentPen);
-    // the preview's `#toolPill`: fountain, ball, brush, pencil, marker
-    const order = ['fountain', 'pen', 'brush', 'pencil', 'hlchisel'];
-    final xs = [
-      for (final id in order)
-        tester.getTopLeft(barKey('floating-bar-pen-$id')).dx,
-    ];
-    for (var i = 1; i < xs.length; i++) {
-      expect(xs[i - 1], lessThan(xs[i]), reason: order[i]);
-    }
-    expect(barKey('floating-bar-pen-calli'), findsNothing);
-    expect(barKey('floating-bar-pen-hlround'), findsNothing);
-    expect(tooltipOf(tester, 'floating-bar-pen-brush'), KitPenKind.brush.label);
-    // with the round highlighter in hand the highlighter button is on, and
-    // pressed again it opens the highlighter panel on that pen
-    host.pick(host.toolState.penFor(KitPenKind.highlighterRound));
-    await tester.pumpAndSettle();
-    expect(isOn(tester, 'floating-bar-pen-hlchisel'), isTrue);
-    await tester.tap(barKey('floating-bar-pen-hlchisel'));
-    await tester.pumpAndSettle();
-    expect(
-      tester.widget<KitPenPanel>(find.byType(KitPenPanel)).kind,
-      KitPenPanelKind.highlighters,
-    );
-    expect(host.tools, isEmpty);
-  });
 
   testWidgets('undo and redo come from the action registry', (tester) async {
     final host = await pumpBar(tester, Pen.fountainPen());
@@ -264,7 +167,7 @@ void main() {
     host.pick(at(pen, 37));
     await tester.pumpAndSettle();
     expect(middle(), '2.1');
-    await tester.tap(barKey('floating-bar-pen-pen'));
+    await tester.tap(barKey('floating-bar-slot-pen'));
     await tester.pumpAndSettle();
     final g = await tester.startGesture(
       tester.getCenter(inSizeRow(find.byKey(const Key('kit-slider-thumb')))),
@@ -427,19 +330,19 @@ void main() {
     await dragBar(tester, const Offset(30, 140));
     expect(stows.floatingBarPosition.value, 'left');
     expect(tester.widget<KitPill>(toolPill).direction, Axis.vertical);
-    // the four pens' bar (416 x 40) and one pen more, the brush
+    // the tool slots one after another, down the side
     Offset slot() =>
-        tester.getTopLeft(barKey('floating-bar-pen-pencil')) -
-        tester.getTopLeft(barKey('floating-bar-pen-brush'));
+        tester.getTopLeft(barKey('floating-bar-slot-highlighter')) -
+        tester.getTopLeft(barKey('floating-bar-slot-pen'));
     expect(slot().dy, greaterThan(KitTokens.pillButton));
     expect(
       tester.getRect(floatingBar),
-      Rect.fromLTWH(10, 10, 40, 416 + slot().dy),
+      const Rect.fromLTWH(10, 10, 40, barUpright),
     );
     // at 200 it goes back across the top
     await dragBar(tester, const Offset(190, 0));
     expect(stows.floatingBarPosition.value, 'top');
-    final across = Rect.fromLTWH(10, 10, 440 + slot().dx, 40);
+    const across = Rect.fromLTWH(10, 10, barAcross, 40);
     expect(slot().dx, greaterThan(KitTokens.pillButton));
     expect(tester.getRect(floatingBar), across);
     // a value it does not know is the top
@@ -459,7 +362,7 @@ void main() {
     addTearDown(() => stows.floatingBarPosition.removeListener(count));
     final builds = host.builds, paints = host.paints;
     final g = await tester.startGesture(
-      tester.getCenter(barKey('floating-bar-pen-pencil')),
+      tester.getCenter(barKey('floating-bar-slot-highlighter')),
     );
     await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
     for (var i = 0; i < 3; i++) {
@@ -483,7 +386,7 @@ void main() {
     // the panel's own rows scroll too (kit_pen_panel.dart): its view's
     // notices must not turn the window's fade off
     await pumpBar(tester, Pen.fountainPen(), screen: const Size(360, 480));
-    await tester.tap(barKey('floating-bar-pen-fountain'));
+    await tester.tap(barKey('floating-bar-slot-pen'));
     await tester.pumpAndSettle();
     final outer = find
         .ancestor(
@@ -521,7 +424,7 @@ void main() {
       tester,
       Pen.fountainPen()..color = const Color(0xffe5323e),
     );
-    await tester.tap(barKey('floating-bar-pen-fountain'));
+    await tester.tap(barKey('floating-bar-slot-pen'));
     await tester.pumpAndSettle();
     await tester.tap(_palette);
     await tester.pumpAndSettle();
@@ -550,7 +453,7 @@ void main() {
     final paints = host.paints, builds = host.builds;
     expect(paints, greaterThan(0));
     for (final (button, window) in [
-      ('floating-bar-pen-fountain', find.byType(KitPenPanel)),
+      ('floating-bar-slot-pen', find.byType(KitPenPanel)),
       ('toolbar-quick-ink-widths', widthsPopover),
       ('floating-bar-custom-colour', find.byType(KitPenColorRow)),
     ]) {
@@ -567,11 +470,10 @@ void main() {
     expect(host.canvasTaps, 0);
   });
 
-  testWidgets('hidden for the shape pen, the text box and the laser pointer', (
+  testWidgets('hidden for the text box, the laser pointer and the lasso', (
     tester,
   ) async {
     for (final tool in <Tool>[
-      ShapePen(),
       Tool.textEditing,
       LaserPointer.currentLaserPointer,
       // the lasso's window hangs from its toolbar button (10th draft)
@@ -591,6 +493,8 @@ void main() {
       Pencil.currentPencil,
       Highlighter.currentHighlighter,
       Eraser(),
+      // Task 15b: the shape slot is on the bar
+      ShapePen(),
     ]) {
       await pumpBar(tester, tool);
       expect(toolPill, findsOneWidget, reason: '${tool.toolId}');

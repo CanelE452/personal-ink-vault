@@ -1,7 +1,5 @@
 import 'package:flutter/widgets.dart';
 import 'package:saber/components/ink_ui/side_panel/kit_page_menu.dart';
-import 'package:saber/components/ink_ui/tool_panels/kit_eraser_panel.dart'
-    show confirmClearPage;
 
 // the editor runs what the thumbnail menu picks
 export 'package:saber/components/ink_ui/side_panel/kit_page_menu.dart'
@@ -39,11 +37,12 @@ class EditorPageActions {
   /// Moves page `from` so that it is page `to` (a drop on a thumbnail).
   final void Function(int from, int to) move;
 
-  /// Does [action] on page [index], and tells of it.
+  /// Does [action] on page [index], and tells of it (「쪽 비우기」 asks
+  /// first).
   final void Function(KitPageAction action, int index) run;
 
   /// The menu of page [index], hung from the thumbnail's button at
-  /// [context]; what it picks is run, 「쪽 비우기」 once the user has said yes.
+  /// [context]; what it picks is run.
   Future<void> openMenu(BuildContext context, int index) async {
     final action = await showKitPageMenu(
       context,
@@ -53,10 +52,6 @@ class EditorPageActions {
       canClear: canClear(index),
     );
     if (action == null) return;
-    if (action == KitPageAction.clear &&
-        (!context.mounted || !await confirmClearPage(context))) {
-      return;
-    }
     run(action, index);
   }
 }

@@ -22,13 +22,13 @@ class ToolbarTool {
 
 /// The tools in their default order. The emoji tool of the preview has no
 /// feature in stage 1, so it is not in the list yet (a saved layout gets it
-/// at the end, hidden, when a later stage adds it).
+/// at the end, hidden, when a later stage adds it). 「모양」 left the bar in
+/// Task 15b: the shape pen is a slot of the floating bar now.
 const toolbarTools = <ToolbarTool>[
   ToolbarTool('lasso', '올가미', KitIconName.lassoFree, AppActionIds.toolLasso),
   ToolbarTool('pen', '펜', KitIconName.pen, AppActionIds.toolPen),
   ToolbarTool('eraser', '지우개', KitIconName.eraser, AppActionIds.toolEraser),
   ToolbarTool('text', '텍스트', KitIconName.text, AppActionIds.toolText),
-  ToolbarTool('shapes', '모양', KitIconName.shapes, AppActionIds.toolShapes),
   ToolbarTool('image', '사진', KitIconName.image, AppActionIds.pickPhoto),
   ToolbarTool('laser', '레이저 펜', KitIconName.laser, AppActionIds.toolLaser),
 ];
@@ -58,7 +58,8 @@ class ToolbarToolsLayout {
 
   /// The tools as saved. A layout that cannot be read (an empty entry, `!`
   /// alone, an unknown or repeated id, no tool or more than [maxShown] on
-  /// the bar) gives the default. Tools the list does not name follow in
+  /// the bar) gives the default; 「모양」 (`shapes`, off the bar since Task
+  /// 15b) is left out, the rest kept. Tools the list does not name follow in
   /// their default order and place; on the bar only while it has room.
   factory decode(List<String> stored) {
     final known = {for (final tool in toolbarTools) tool.id};
@@ -67,6 +68,7 @@ class ToolbarToolsLayout {
     for (final entry in stored) {
       final hidden = entry.startsWith('!');
       final id = hidden ? entry.substring(1) : entry;
+      if (id == 'shapes') continue;
       if (!known.contains(id) || ids.contains(id)) return _default;
       ids.add(id);
       if (!hidden) shown.add(id);
@@ -184,12 +186,13 @@ KitIconName toolbarToolIcon(ToolbarTool tool, {required bool lassoRect}) =>
 
 /// The icon of the tool in hand: its toolbar button's, so the pen tip badge
 /// and the bar show the same. The pen button stands for every pen (the
-/// highlighter and the pencil too).
+/// highlighter and the pencil too); the shape pen, without a button, shows
+/// its floating bar slot's.
 KitIconName kitIconForTool(Tool tool, {required bool lassoRect}) {
+  if (tool is ShapePen) return KitIconName.shapes;
   final id = switch (tool) {
     Select() => 'lasso',
     Eraser() => 'eraser',
-    ShapePen() => 'shapes',
     LaserPointer() => 'laser',
     _ when tool == Tool.textEditing => 'text',
     _ => 'pen',

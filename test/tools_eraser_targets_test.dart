@@ -68,8 +68,17 @@ Map<StrokeKind, List<Stroke>> _strokes() => {
   ],
 };
 
+/// The stroke kinds: what an unset or unreadable value turns on.
+const _four = {
+  StrokeKind.pen,
+  StrokeKind.pencil,
+  StrokeKind.highlighter,
+  StrokeKind.shape,
+};
+
 void _reset() {
   stows.eraserTargets.value = stows.eraserTargets.defaultValue;
+  stows.eraserObjectTargets.value = stows.eraserObjectTargets.defaultValue;
   stows.eraseHighlighterOnly.value = stows.eraseHighlighterOnly.defaultValue;
   stows.selectShapes.value = stows.selectShapes.defaultValue;
   for (final target in LassoTargets.all) {
@@ -90,17 +99,21 @@ void main() {
       expect(stows.eraserTargets.value, isEmpty);
       stows.eraseHighlighterOnly.value = true;
       expect(EraserTargets.value, {StrokeKind.highlighter});
-      // and without it every kind is erased
+      // and without it every stroke kind is erased
       stows.eraseHighlighterOnly.value = false;
-      expect(EraserTargets.value, StrokeKind.values.toSet());
+      expect(EraserTargets.value, _four);
     });
 
     test('the settings table reads the same targets as the eraser', () {
       final row =
           settingsRegistry.byKey(stows.eraserTargets.key)! as ListSetting;
+      final objects =
+          settingsRegistry.byKey(stows.eraserObjectTargets.key)!
+              as ListSetting;
       List<String> names() =>
           [for (final k in EraserTargets.value) k.name]..sort();
-      void same() => expect([...row.value]..sort(), names());
+      void same() =>
+          expect([...row.value, ...objects.value]..sort(), names());
       same();
       stows.eraseHighlighterOnly.value = true;
       same();
@@ -109,6 +122,11 @@ void main() {
       same();
       stows.eraserTargets.value = ['pen', 'nonsense'];
       same();
+      stows.eraserObjectTargets.value = ['textBox', 'nonsense'];
+      same();
+      stows.eraserTargets.value = [];
+      same();
+      stows.eraserObjectTargets.value = [];
       // the last one on is held through the table, from the fallback too
       stows.eraserTargets.value = [];
       expect(EraserTargets.isLocked(StrokeKind.highlighter), isTrue);
@@ -142,11 +160,7 @@ void main() {
           // ignore: invalid_use_of_visible_for_testing_member
           await stow.read();
           stows.eraserTargets.value = stow.value;
-          expect(
-            EraserTargets.value,
-            StrokeKind.values.toSet(),
-            reason: '$stored',
-          );
+          expect(EraserTargets.value, _four, reason: '$stored');
         }
       },
     );
@@ -155,7 +169,7 @@ void main() {
       for (final only in [false, true]) {
         stows.eraseHighlighterOnly.value = only;
         stows.eraserTargets.value = ['pen', 'tape'];
-        expect(EraserTargets.value, StrokeKind.values.toSet(), reason: '$only');
+        expect(EraserTargets.value, _four, reason: '$only');
       }
     });
 
@@ -181,9 +195,9 @@ void main() {
   });
 
   test('the eraser leaves the kinds turned off and erases the rest', () {
-    for (final off in StrokeKind.values) {
+    for (final off in _four) {
       stows.eraserTargets.value = [
-        for (final kind in StrokeKind.values)
+        for (final kind in _four)
           if (kind != off) kind.name,
       ];
       final strokes = _strokes();
@@ -221,6 +235,7 @@ void main() {
       stows.selectHighlighter,
       stows.selectShapes,
       stows.selectImages,
+      stows.selectTextBoxes,
     ]);
     List<Stroke> picked(List<Stroke> strokes) {
       final select = Select.currentSelect
@@ -228,7 +243,7 @@ void main() {
         ..onDragUpdate(const Offset(0, 120))
         ..onDragUpdate(const Offset(120, 120))
         ..onDragUpdate(const Offset(120, 0))
-        ..onDragEnd(strokes, const []);
+        ..onDragEnd(strokes, const [], const []);
       return select.selectResult.strokes;
     }
 

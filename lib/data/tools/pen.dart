@@ -151,6 +151,15 @@ class Pen extends Tool {
   PlainStow<KitPenDash>? get lineStyleStow =>
       toolId == .ballpointPen ? stows.finePenLineStyle : null;
 
+  /// Whether this pen has an opacity, and a choice of line: the pen window
+  /// shows their rows. The editor's pens keep them in [opacityStow] and
+  /// [lineStyleStow].
+  bool get hasOpacity => opacityStow != null;
+  bool get hasLineStyle => lineStyleStow != null;
+
+  /// The opacity (0 to 255) this pen's strokes have when nothing sets it.
+  int get defaultAlpha => defaultAlphaOf(toolId);
+
   /// The calligraphy pen's nib is a chisel, the others' round (the flat
   /// highlighter has its own, see [Highlighter.nib]).
   InkNib get nib => toolId == .calligraphyPen ? InkNib.chisel : InkNib.round;

@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ink_vault_core/ink_vault_core.dart';
 import 'package:saber/components/ink_ui/editor_toolbar/kit_editor_toolbar.dart';
+import 'package:saber/components/ink_ui/selection_bars/kit_capture_window.dart';
 import 'package:saber/components/kit/kit_controls.dart';
 import 'package:saber/data/actions/app_action_ids.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
@@ -306,5 +307,54 @@ void main() {
     expect(switchOn(tester, 'note-more-zoom-lock'), isTrue);
     await tester.tapAt(const Offset(640, 780));
     await drain(tester);
+  });
+
+  androidTest("Android's back closes the infinite note's capture window "
+      'first, and the note stays', (tester) async {
+    final canvas = await mountInfinite(tester);
+    final actions = tester
+        .widget<KitEditorToolbar>(find.byType(KitEditorToolbar))
+        .actions;
+    final page = tester.getTopLeft(
+      find.byKey(const ValueKey('infinite-surface')),
+    );
+    Future<void> stylus(List<Offset> points) async {
+      final pen = await tester.createGesture(kind: PointerDeviceKind.stylus);
+      await pen.down(page + points.first);
+      for (final point in points.skip(1)) {
+        await pen.moveTo(page + point);
+      }
+      await pen.up();
+      await tester.pump();
+    }
+
+    await stylus(const [Offset(300, 300), Offset(360, 330)]);
+    expect(canvas.document.strokes, hasLength(1));
+    await tester.tap(find.byKey(const ValueKey('editor-tool-lasso')));
+    await tester.pump();
+    await stylus(const [
+      Offset(250, 250),
+      Offset(420, 250),
+      Offset(420, 380),
+      Offset(250, 380),
+      Offset(250, 250),
+    ]);
+    expect(
+      actions.run(
+        AppActionIds.captureSelection,
+        tester.element(find.byType(InfiniteCanvas)),
+      ),
+      isTrue,
+    );
+    await tester.pump();
+    expect(find.byType(KitCaptureWindow), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await drain(tester);
+    expect(find.byType(KitCaptureWindow), findsNothing);
+    expect(find.byType(InfiniteCanvas), findsOneWidget, reason: 'still open');
+    expect(canvas.mounted, isTrue);
+    unawaited(canvas.save());
+    await drainUntil(tester, () => !controller.dirty);
   });
 }

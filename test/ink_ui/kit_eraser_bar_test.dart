@@ -15,6 +15,7 @@ import 'package:saber/components/kit/kit_tokens.dart';
 import 'package:saber/data/actions/app_action.dart';
 import 'package:saber/data/actions/app_action_ids.dart';
 import 'package:saber/data/flavor_config.dart';
+import 'package:saber/data/ink/ink_engine.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/eraser.dart';
 import 'package:saber/data/tools/eraser_targets.dart';
@@ -24,7 +25,7 @@ import 'floating_bar_harness.dart';
 
 /// The eraser's floating bar and its two windows (preview 10th draft 1-d,
 /// spec 「지우개·올가미 창 개정」): [kind chip ▾] · [고급 설정] · [10 · 40 · 80],
-/// 「지우개 종류」 with two cards, 「고급 설정」 with the size slider, the four
+/// 「지우개 종류」 with three cards, 「고급 설정」 with the size slider, the four
 /// targets, 「자동 해제」 and 「쪽 비우기」.
 
 const _chip = 'floating-bar-eraser-kind';
@@ -56,6 +57,9 @@ int _level() => sizeToLevel(
   min: KitTokens.eraserSizeMin,
   max: KitTokens.eraserSizeMax,
 );
+
+/// A page with one thing of each kind (the eraser window's counts).
+Map<StrokeKind, int> _oneOfEach() => {for (final k in StrokeKind.values) k: 1};
 
 Future<void> _open(WidgetTester tester, String key) async {
   await tester.tap(barKey(key));
@@ -206,18 +210,27 @@ void main() {
     expect(tester.widget<KitSlider>(_slider).value, 10);
   });
 
-  testWidgets('the chip opens 지우개 종류: two cards and what they do', (
-    tester,
-  ) async {
+  testWidgets('the type window offers 일반 지우개 first', (tester) async {
     await pumpBar(tester, Eraser());
     await _open(tester, _chip);
     expect(inside(_typePanel, find.text('지우개 종류')), findsOneWidget);
-    // stage 1: the stroke eraser and circle select, no 「일반 지우개」 card
+    // 「일반 지우개」 (partial erase) first, then the stroke eraser and
+    // circle select
+    final partial = find.byKey(const ValueKey('eraser-kind-partial'));
     final stroke = find.byKey(const ValueKey('eraser-kind-stroke'));
     final circle = find.byKey(const ValueKey('eraser-kind-lasso'));
+    expect(inside(_typePanel, find.text('일반 지우개')), findsOneWidget);
     expect(inside(_typePanel, find.text('획 지우개')), findsOneWidget);
     expect(inside(_typePanel, find.text('원형 선택 지우기')), findsOneWidget);
-    expect(inside(_typePanel, find.text('일반 지우개')), findsNothing);
+    // the cards are in one row, in this order
+    expect(
+      tester.getTopLeft(partial).dx,
+      lessThan(tester.getTopLeft(stroke).dx),
+    );
+    expect(
+      tester.getTopLeft(stroke).dx,
+      lessThan(tester.getTopLeft(circle).dx),
+    );
     expect(
       tester.getSemantics(stroke).flagsCollection.isSelected,
       Tristate.isTrue,
@@ -245,13 +258,24 @@ void main() {
     );
     await _closeWindow(tester);
     expect(inside(barKey(_chip), find.text('원형')), findsOneWidget);
+
+    await _open(tester, _chip);
+    await tester.tap(partial);
+    await tester.pumpAndSettle();
+    expect(stows.eraserMode.value, EraserMode.partial);
+    expect(
+      inside(help, find.text(keepWords('닿은 부분만 지우고 나머지 획은 남깁니다.'))),
+      findsOneWidget,
+    );
+    await _closeWindow(tester);
+    expect(inside(barKey(_chip), find.text('일반')), findsOneWidget);
   });
 
   testWidgets('고급 설정: size, four targets, auto release, clear page', (
     tester,
   ) async {
     final handle = tester.ensureSemantics();
-    final host = await pumpBar(tester, Eraser());
+    final host = await pumpBar(tester, Eraser(), counts: _oneOfEach);
     var cleared = 0;
     host.actions.publish(host, [
       host.undo(),
@@ -279,9 +303,10 @@ void main() {
       tester.getTopLeft(_slider).dy,
       lessThan(tester.getTopLeft(find.text('지울 대상')).dy),
     );
-    // the four targets in order, each with its icon; no 테이프
+    // the four strokes in order, each with its icon; no 테이프 (사진 and
+    // 글상자 after them: their own test)
     final rows = [
-      for (final kind in StrokeKind.values)
+      for (final kind in StrokeKind.values.take(4))
         find.byKey(ValueKey('eraser-target-${kind.name}')),
     ];
     final names = ['펜', '연필', '형광펜', '도형'];
@@ -307,14 +332,18 @@ void main() {
       expect(tester.getSize(row).height, 44);
     }
     expect(inside(_advancedPanel, find.text('테이프')), findsNothing);
-    expect(find.text(keepWords('꺼 둔 대상의 흔적은 지우지 않습니다.')), findsOneWidget);
+    expect(
+      find.text(keepWords('지우개로 문지를 때도, 아래 단추로 한꺼번에 지울 때도 켠 대상만 지웁니다.')),
+      findsOneWidget,
+    );
     // a target off
     await tester.tap(rows[1]);
     await tester.pump();
-    expect(
-      EraserTargets.value,
-      StrokeKind.values.toSet()..remove(StrokeKind.pencil),
-    );
+    expect(EraserTargets.value, {
+      StrokeKind.pen,
+      StrokeKind.highlighter,
+      StrokeKind.shape,
+    });
     expect(
       tester.getSemantics(rows[1]).flagsCollection.isToggled,
       Tristate.isFalse,
@@ -326,7 +355,8 @@ void main() {
     await tester.tap(auto);
     await tester.pump();
     expect(stows.disableEraserAfterUse.value, isTrue);
-    // 쪽 비우기 asks first
+    // 쪽 비우기, red letters: closes the window and runs clearPage, which
+    // asks its own question (the editor's)
     final clear = find.byKey(const ValueKey('eraser-clear-page'));
     expect(
       tester.widget<Text>(inside(clear, find.text('쪽 비우기'))).style?.color,
@@ -334,129 +364,13 @@ void main() {
     );
     await tester.tap(clear);
     await tester.pumpAndSettle();
-    expect(cleared, 0);
-    await tester.tap(find.byKey(const ValueKey('eraser-clear-page-cancel')));
-    await tester.pumpAndSettle();
-    expect(cleared, 0);
+    expect(cleared, 1);
+    expect(_advancedPanel, findsNothing);
     expect(
       find.byKey(const ValueKey('eraser-clear-page-confirm')),
       findsNothing,
     );
-    await _open(tester, _advanced);
-    await tester.tap(find.byKey(const ValueKey('eraser-clear-page')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('eraser-clear-page-confirm')));
-    await tester.pumpAndSettle();
-    expect(cleared, 1);
     handle.dispose();
-  });
-
-  testWidgets('쪽 비우기 asks in a kit window, not a Material dialog', (
-    tester,
-  ) async {
-    final host = await pumpBar(tester, Eraser());
-    host.actions.publish(host, [
-      AppAction(
-        id: AppActionIds.clearPage,
-        label: '쪽 비우기',
-        icon: KitIconName.eraser,
-        run: (_) {},
-      ),
-    ]);
-    await tester.pump();
-    await _open(tester, _advanced);
-    await tester.tap(find.byKey(const ValueKey('eraser-clear-page')));
-    await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
-    final window = find.ancestor(
-      of: find.byKey(const ValueKey('eraser-clear-page-confirm')),
-      matching: find.byType(ToolWindow),
-    );
-    expect(window, findsOneWidget);
-    expect(tester.widget<ToolWindow>(window).title, '쪽 비우기');
-    expect(
-      inside(
-        window,
-        find.text(keepWords('이 쪽의 필기와 사진을 모두 지웁니다. 실행 취소로 되돌릴 수 있습니다.')),
-      ),
-      findsOneWidget,
-    );
-    // the kit window's surface: the tool windows' colour and corner
-    final surface = tester.widget<DecoratedBox>(
-      find
-          .ancestor(of: window, matching: find.byType(DecoratedBox))
-          .first,
-    );
-    final decoration = surface.decoration as BoxDecoration;
-    expect(decoration.color, KitTokens.menuBg);
-    expect(
-      decoration.borderRadius,
-      BorderRadius.circular(KitTokens.penPanelRadius),
-    );
-    // as the floating bar's tool windows: the menu shadow, no outline
-    expect(decoration.boxShadow, KitTokens.menuShadow);
-    expect(decoration.border, isNull);
-    // a dangerous step keeps a dim behind it, the kit's light one
-    expect(
-      tester.widgetList<ModalBarrier>(find.byType(ModalBarrier)).last.color,
-      KitTokens.customizeScrim,
-    );
-    expect(
-      tester
-          .widget<Text>(
-            inside(
-              find.byKey(const ValueKey('eraser-clear-page-confirm')),
-              find.text('지우기'),
-            ),
-          )
-          .style
-          ?.color,
-      KitTokens.danger,
-    );
-    // final review design call 1: the safe 「취소」 stands out (600, ink),
-    // 「지우기」 stays 400 red, a 1 px line in the window's line colour
-    // between the two 44 rows
-    TextStyle? styleOf(String key, String text) => tester
-        .widget<Text>(inside(find.byKey(ValueKey(key)), find.text(text)))
-        .style;
-    expect(
-      styleOf('eraser-clear-page-confirm', '지우기')?.fontWeight,
-      FontWeight.w400,
-    );
-    expect(
-      styleOf('eraser-clear-page-cancel', '취소')?.fontWeight,
-      FontWeight.w600,
-    );
-    expect(
-      styleOf('eraser-clear-page-cancel', '취소')?.color,
-      KitTokens.menuInk,
-    );
-    final confirm = tester.getRect(
-      find.byKey(const ValueKey('eraser-clear-page-confirm')),
-    );
-    final cancel = tester.getRect(
-      find.byKey(const ValueKey('eraser-clear-page-cancel')),
-    );
-    final divider = find.byKey(const ValueKey('eraser-clear-page-divider'));
-    expect(divider, findsOneWidget);
-    final line = tester.getRect(divider);
-    expect(line.height, 1);
-    expect(line.top, confirm.bottom);
-    expect(line.bottom, cancel.top);
-    expect(line.width, tester.getSize(window).width);
-    expect(
-      tester
-          .widget<ColoredBox>(
-            find.descendant(of: divider, matching: find.byType(ColoredBox)),
-          )
-          .color,
-      KitTokens.toolLineColor,
-    );
-    expect(confirm.height, greaterThanOrEqualTo(44));
-    expect(cancel.height, greaterThanOrEqualTo(44));
-    await tester.tap(find.byKey(const ValueKey('eraser-clear-page-cancel')));
-    await tester.pumpAndSettle();
-    expect(find.byType(ToolWindow), findsNothing);
   });
 
   testWidgets('the last target stays on and says why in red', (tester) async {
@@ -522,6 +436,132 @@ void main() {
     }
   });
 
+  testWidgets('the targets list 사진 and 글상자 after the four strokes', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await pumpBar(tester, Eraser());
+    await _open(tester, _advanced);
+    const targets = [
+      ('pen', '펜', KitIconName.pen),
+      ('pencil', '연필', KitIconName.pencil),
+      ('highlighter', '형광펜', KitIconName.marker),
+      ('shape', '도형', KitIconName.shapes),
+      ('image', '사진', KitIconName.image),
+      ('textBox', '글상자', KitIconName.text),
+    ];
+    expect([for (final k in StrokeKind.values) k.name], [
+      for (final (name, _, _) in targets) name,
+    ]);
+    final rows = [
+      for (final (name, _, _) in targets)
+        find.byKey(ValueKey('eraser-target-$name')),
+    ];
+    for (final (i, (name, label, icon)) in targets.indexed) {
+      final row = rows[i];
+      expect(row, findsOneWidget, reason: name);
+      expect(tester.getSemantics(row).label, label);
+      expect(
+        tester.widget<KitIcon>(inside(row, find.byType(KitIcon))).name,
+        icon,
+      );
+      expect(tester.getSize(row).height, 44);
+      if (i > 0) {
+        expect(tester.getTopLeft(row).dy, tester.getBottomLeft(rows[i - 1]).dy);
+      }
+      // the two new ones start off
+      expect(
+        tester.getSemantics(row).flagsCollection.isToggled,
+        i < 4 ? Tristate.isTrue : Tristate.isFalse,
+        reason: name,
+      );
+    }
+    // 사진 on: kept in its own list, the strokes' list left as it was
+    await tester.tap(rows[4]);
+    await tester.pump();
+    expect(EraserTargets.value, contains(StrokeKind.image));
+    expect(EraserTargets.value, isNot(contains(StrokeKind.textBox)));
+    expect(stows.eraserObjectTargets.value, ['image']);
+    expect(
+      tester.getSemantics(rows[4]).flagsCollection.isToggled,
+      Tristate.isTrue,
+    );
+    // the strokes off one by one: 사진 is then the last on and stays
+    for (final row in rows.take(4)) {
+      await tester.tap(row);
+      await tester.pump();
+    }
+    expect(EraserTargets.value, {StrokeKind.image});
+    expect(
+      tester.getSemantics(rows[4]).flagsCollection.isEnabled,
+      Tristate.isFalse,
+    );
+    await tester.tap(rows[4]);
+    await tester.pump();
+    expect(EraserTargets.value, {StrokeKind.image});
+    expect(
+      find.byKey(const ValueKey('eraser-target-message')),
+      findsOneWidget,
+    );
+    handle.dispose();
+  });
+
+  testWidgets('with 「형광펜만 지우기」 on, turning 사진 on in the window keeps '
+      'the highlighter', (tester) async {
+    stows.eraseHighlighterOnly.value = true;
+    await pumpBar(tester, Eraser());
+    await _open(tester, _advanced);
+    final image = find.byKey(const ValueKey('eraser-target-image'));
+    await tester.tap(image);
+    await tester.pump();
+    expect(EraserTargets.value, {StrokeKind.highlighter, StrokeKind.image});
+
+    // never set and no old switch: the four stroke kinds stay on
+    stows.eraseHighlighterOnly.value = false;
+    stows.eraserTargets.value = const [];
+    stows.eraserObjectTargets.value = const [];
+    await tester.pump();
+    await tester.tap(image);
+    await tester.pump();
+    expect(EraserTargets.value, {
+      StrokeKind.pen,
+      StrokeKind.pencil,
+      StrokeKind.highlighter,
+      StrokeKind.shape,
+      StrokeKind.image,
+    });
+  });
+
+  testWidgets('the quick note shows no 사진 or 글상자 row', (tester) async {
+    expect(InkEngineSupport.quickNote.eraserTargets, [
+      StrokeKind.pen,
+      StrokeKind.pencil,
+      StrokeKind.highlighter,
+      StrokeKind.shape,
+    ]);
+    // even with both on in the editor (as its window turns them on)
+    EraserTargets.set(StrokeKind.image, true);
+    EraserTargets.set(StrokeKind.textBox, true);
+    await pumpBar(tester, Eraser(), engine: InkEngineSupport.quickNote);
+    await _open(tester, _advanced);
+    for (final name in ['pen', 'pencil', 'highlighter', 'shape']) {
+      expect(
+        find.byKey(ValueKey('eraser-target-$name')),
+        findsOneWidget,
+        reason: name,
+      );
+    }
+    for (final name in ['image', 'textBox']) {
+      expect(
+        find.byKey(ValueKey('eraser-target-$name')),
+        findsNothing,
+        reason: name,
+      );
+    }
+    expect(inside(_advancedPanel, find.text('사진')), findsNothing);
+    expect(inside(_advancedPanel, find.text('글상자')), findsNothing);
+  });
+
   testWidgets('a phone: the bar slides, the windows stay on the page and '
       'scroll inside', (tester) async {
     // narrower than the bar: one row, the tools slide inside their pill
@@ -534,7 +574,12 @@ void main() {
     expect(scroll.position.maxScrollExtent, greaterThan(0));
     // a short phone page: 「고급 설정」 keeps 8 from the page's edges and
     // slides inside
-    final host = await pumpBar(tester, Eraser(), screen: const Size(360, 480));
+    final host = await pumpBar(
+      tester,
+      Eraser(),
+      screen: const Size(360, 480),
+      counts: _oneOfEach,
+    );
     host.actions.publish(host, [
       host.undo(),
       AppAction(

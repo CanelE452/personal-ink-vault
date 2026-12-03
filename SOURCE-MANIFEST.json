@@ -17,7 +17,7 @@
       "mode": "100644"
     },
     "README.md": {
-      "sha256": "f6f35335d43d462097da628c9e1e61ab9150530de849406b9a1220099c3e615f",
+      "sha256": "61089509e4b37cbc24f3c8d01fd4a686b1fa776973523daaab376d8edd593704",
       "mode": "100644"
     },
     "THIRD_PARTY_NOTICES.md": {
@@ -68,6 +68,10 @@
       "sha256": "5e3ca88eef9368916056bc4c07d7c21ff818b3c74f6140999dec2cb886e8f1bd",
       "mode": "100644"
     },
+    "android/app/src/main/kotlin/com/adilhanney/saber/ClipboardBridge.kt": {
+      "sha256": "324d7a67ca9a91f944bb1de6cb20a98ac7b7ca251d2159a4cdada8dc227111bf",
+      "mode": "100644"
+    },
     "android/app/src/main/kotlin/com/adilhanney/saber/DocumentImportBridge.kt": {
       "sha256": "f6acba84f3df49e8edc9b47a956569dd831fb31854a56c880f9dd14c25e43649",
       "mode": "100644"
@@ -81,7 +85,7 @@
       "mode": "100644"
     },
     "android/app/src/main/kotlin/com/adilhanney/saber/MainActivity.kt": {
-      "sha256": "3bb128bd41ec125c7fd66e283d6dbc97da4baad5f7af2e5cf3e485508f8a381c",
+      "sha256": "a9147da9c337059e5b59b5a724427da4e8004340fcb19ae2461579f7188e6797",
       "mode": "100644"
     },
     "android/app/src/main/kotlin/com/adilhanney/saber/ObsidianFolderBridge.kt": {
@@ -581,23 +585,23 @@
       "mode": "100644"
     },
     "lib/components/canvas/_canvas_painter.dart": {
-      "sha256": "77aeaf6a32bc7bd6a92fe293e87799142ad7fe5002458feae5d35d500b1b68f9",
+      "sha256": "927042f47ab6cadefaebb59a9d8426503c7dd7887f5b21d6084170ca3d1dace3",
       "mode": "100644"
     },
     "lib/components/canvas/_circle_stroke.dart": {
-      "sha256": "3f7217ef4622d2fe87511fdad3814e70a847235ab8c5100775db96104c476094",
+      "sha256": "fb0b612c7a9911e0c4a7cdd020061bfcebd5d76102b837d2200ae3dad331daa9",
       "mode": "100644"
     },
     "lib/components/canvas/_rectangle_stroke.dart": {
-      "sha256": "eb2a1562564c5c3faedd57d4a7804ec24b7a2977e296e85288c24ffcadb3644e",
+      "sha256": "1dc15d1bc77ed50134252276e4749a2b7f34b2e4f97ecaa5a5c6b1267db58730",
       "mode": "100644"
     },
     "lib/components/canvas/_stroke.dart": {
-      "sha256": "29141dba35bb513ce61ea334e0c4a0b644ace847933450ad84881180da8c4c4a",
+      "sha256": "e3003477b5cbcdfc43ee0f6398591a5a3e0d9b978885696f42067f841ad23a80",
       "mode": "100644"
     },
     "lib/components/canvas/canvas.dart": {
-      "sha256": "465d8cbc48d15e3f90aa509d8e91362eea9659ac7a9b3ac6114d34b345dbae27",
+      "sha256": "eb2431fd783f81846c43e424fb5a59f7df5a09812db2af20e01b6fb2df53589b",
       "mode": "100644"
     },
     "lib/components/canvas/canvas_background_preview.dart": {
@@ -605,11 +609,11 @@
       "mode": "100644"
     },
     "lib/components/canvas/canvas_gesture_detector.dart": {
-      "sha256": "e18dc79f5caed9692a79f30f982d7b206a4a0c70d31d5781548f77a62f27433c",
+      "sha256": "a1915fb67c10bd16c1ce4d610bbb13c00bdad066cec03c8df17594a0be4885d2",
       "mode": "100644"
     },
     "lib/components/canvas/canvas_image.dart": {
-      "sha256": "8cfdcbe3d0272741c816d3027e3f64211fd56ca155e7a3561d1702890b57b947",
+      "sha256": "b6ffe57853647fbee518f560572a00baf7bda81e55fa6b4c69a085d98549750c",
       "mode": "100644"
     },
     "lib/components/canvas/canvas_image_dialog.dart": {
@@ -617,7 +621,7 @@
       "mode": "100644"
     },
     "lib/components/canvas/canvas_preview.dart": {
-      "sha256": "706b7a610f750888e9c4cc064166cd74761102fdc632a703d8a65880fdaaf853",
+      "sha256": "d5eea9b62636308bcd90f4d3ef7aa3ace0fdfdbb96de33616c5a7a71b4aa73b9",
       "mode": "100644"
     },
     "lib/components/canvas/hud/canvas_hud.dart": {
@@ -645,7 +649,7 @@
       "mode": "100644"
     },
     "lib/components/canvas/inner_canvas.dart": {
-      "sha256": "a759d36b44b9bc9628fa5c8d347565308f2797b52c6ffec156d393686a74c710",
+      "sha256": "a121a458a47bc944a6dce18dfdaef3721ebbe3d3dab95ff13cf5054c7a7f777c",
       "mode": "100644"
     },
     "lib/components/canvas/interactive_canvas.dart": {
@@ -657,7 +661,7 @@
       "mode": "100644"
     },
     "lib/components/canvas/page_ink_cache.dart": {
-      "sha256": "bbf47ed3e8634e385f23f41832b49550f933832d5594407c4f6e311d99e0d00c",
+      "sha256": "20e6447cb3332e06d06d30bb20604b07bea81c4b87814ddacde4615289532df3",
       "mode": "100644"
     },
     "lib/components/canvas/page_link_layer.dart": {
@@ -677,11 +681,15 @@
       "mode": "100644"
     },
     "lib/components/canvas/stroke_ink.dart": {
-      "sha256": "72754a7bb23310d19298ddd6598e3a37b5746afe94047d823c35d968856af7c3",
+      "sha256": "3fe84202baed7b8f74abfdd85c59adadd32114e6152b8abcfa56c442c3ee63b4",
       "mode": "100644"
     },
     "lib/components/canvas/stroke_stabiliser.dart": {
       "sha256": "2d48678a91c4f6d201de76eda42a2907c20bae23fe7245b76fc89bb822562b78",
+      "mode": "100644"
+    },
+    "lib/components/canvas/text_box_picture.dart": {
+      "sha256": "2ae1fd15f0dc65a59b7fc74562ea2e132594b84afc388f64ab74060ef5c17ac1",
       "mode": "100644"
     },
     "lib/components/drive/drive_panel.dart": {
@@ -785,11 +793,11 @@
       "mode": "100644"
     },
     "lib/components/ink_ui/doc_menu/kit_doc_menu.dart": {
-      "sha256": "30967a2897f01efc32e13e1605537c49a3e608228e0b34ad8de4185fe028688b",
+      "sha256": "0150a3d1f503afa8202d37d2391de842382085c6947ea18c31379e137cf46d2e",
       "mode": "100644"
     },
     "lib/components/ink_ui/editor_toolbar/kit_editor_toolbar.dart": {
-      "sha256": "c8cf7272a890fdafa4d5cc77ede6c65a97097e5b46b65d86a67c7aa348daa15d",
+      "sha256": "27cfe6e4f3374a5e891a7961e9c4021385bf4bf487375f3f10496ac33f367387",
       "mode": "100644"
     },
     "lib/components/ink_ui/editor_toolbar/kit_save_chip.dart": {
@@ -801,15 +809,15 @@
       "mode": "100644"
     },
     "lib/components/ink_ui/editor_toolbar/toolbar_tools_layout.dart": {
-      "sha256": "89ba8bdae995668dde61049500e91c04cf3e3c0f62c2ebcb3006ac6a8273b405",
+      "sha256": "fe657799a82e8f55b0d076b7678def5c7ce070827214630ad760a1c49740bba1",
       "mode": "100644"
     },
     "lib/components/ink_ui/floating_bar/floating_bar_parts.dart": {
-      "sha256": "896f6225c019727fb3b28b05de96eef6927b027f326f0484bf14001284114297",
+      "sha256": "575a08c7fb86e47b59a03fc5b371f1f260195afd28eaf2093c7a71654ee1b9ea",
       "mode": "100644"
     },
     "lib/components/ink_ui/floating_bar/kit_floating_bar.dart": {
-      "sha256": "06fc1817239805b0fd64d8eabd2e02d94901a21d719e68ce45dd40cd9d089857",
+      "sha256": "9f85019deec46b50068ceda9894dcfc64ab1ef05fe76647aea4652cfa83a2a92",
       "mode": "100644"
     },
     "lib/components/ink_ui/hide_while_writing.dart": {
@@ -826,6 +834,10 @@
     },
     "lib/components/ink_ui/kit_mode_pill.dart": {
       "sha256": "fbf288fb4d6b695fa3403d9aaa69d7aa1e530f0f90420c5a49af26423ea42887",
+      "mode": "100644"
+    },
+    "lib/components/ink_ui/kit_model_status.dart": {
+      "sha256": "616569b716295a4457a99f55fe6f3b26702193ec8ddd0de39482564d881a71a4",
       "mode": "100644"
     },
     "lib/components/ink_ui/kit_tab_row.dart": {
@@ -845,7 +857,7 @@
       "mode": "100644"
     },
     "lib/components/ink_ui/pen_panel/kit_pen_panel.dart": {
-      "sha256": "c270548f28a9a3cfcbc446dedfd594a51e6f9c5e158f6e2d1fe1476079cac2e7",
+      "sha256": "e62aed5b47572920bc597dce8ffa32b06ab1d648f13b2925bb162eeda5c159e2",
       "mode": "100644"
     },
     "lib/components/ink_ui/pen_panel/pen_column.dart": {
@@ -868,12 +880,28 @@
       "sha256": "7770ed272a0cc1823566188757dbf22f4a0659c36aa2fbcf4c97857622703666",
       "mode": "100644"
     },
+    "lib/components/ink_ui/selection_bars/kit_align_guides.dart": {
+      "sha256": "b4ddb63ebf7a63ce42afaf0eb4dc9035fda00ad264e0074a55ab6e32570d64fd",
+      "mode": "100644"
+    },
+    "lib/components/ink_ui/selection_bars/kit_capture_window.dart": {
+      "sha256": "abe80032f090cd4d775bf463c1f2dce47114a62eae3b07144d2a480f7204d017",
+      "mode": "100644"
+    },
     "lib/components/ink_ui/selection_bars/kit_lasso_bar.dart": {
-      "sha256": "c02ea6a2cc80fb7eae56059a54bf50c55b4535b1b2739f986b39a7e77c200ee2",
+      "sha256": "9ce162eba5086441b56c354f4d0576a5048cf4170604b95d5993aab66d69c6e0",
+      "mode": "100644"
+    },
+    "lib/components/ink_ui/selection_bars/kit_resize_handles.dart": {
+      "sha256": "2e0ac4f4e37dc09c4f869050e0156cf454614d27937fca51ba84592cf2264fc8",
       "mode": "100644"
     },
     "lib/components/ink_ui/selection_bars/kit_text_bar.dart": {
       "sha256": "4415e5ebf001ffe7c3e8aa1df05999a603a743152fbde0c24c94dcbbc0355a0f",
+      "mode": "100644"
+    },
+    "lib/components/ink_ui/selection_bars/kit_to_text_window.dart": {
+      "sha256": "db30868a8cb4373c074da68629acad1294bd4cc5f019129c4d998d37724371c0",
       "mode": "100644"
     },
     "lib/components/ink_ui/selection_bars/selection_bar_anchor.dart": {
@@ -881,7 +909,11 @@
       "mode": "100644"
     },
     "lib/components/ink_ui/selection_bars/selection_bar_parts.dart": {
-      "sha256": "f4646bb13c4fa6a5942171093303ac95b6cb4e12ef58448b497844f78dd78810",
+      "sha256": "3bdd4fff61f99f501083ac6a218a3329c2d06af1e5a829d2259b748d26ef01c2",
+      "mode": "100644"
+    },
+    "lib/components/ink_ui/selection_bars/selection_frame_parts.dart": {
+      "sha256": "7a85b25cb372c82d83046051aed4f7b5d79fcecc1bda33abeda89be2f2764677",
       "mode": "100644"
     },
     "lib/components/ink_ui/side_panel/audio_tab.dart": {
@@ -908,16 +940,20 @@
       "sha256": "23db05c0d3df6abbc280d45373dc746cae5f7d7ef5834e56a3a86d16e6162b5f",
       "mode": "100644"
     },
+    "lib/components/ink_ui/text_box/kit_text_box_frame.dart": {
+      "sha256": "0be125f852efe4b850eb139cb3653467afd5e43f9617e72942e476a60dee49d8",
+      "mode": "100644"
+    },
     "lib/components/ink_ui/tool_panels/kit_eraser_panel.dart": {
-      "sha256": "0201e643dbfc179b1a493ba5f7aab052d6af9c3793b1ce156abb193c6ffd9233",
+      "sha256": "e5fdad790cc0ddfce335ee27bad560bc4cc803b5c0cc4534c4d8cd2fdee74795",
       "mode": "100644"
     },
     "lib/components/ink_ui/tool_panels/kit_lasso_panel.dart": {
-      "sha256": "1125fe5774536171a9e01bc1ae94753dc983634940c3564c11c599af34aeaf08",
+      "sha256": "bc936674ccb8e9c2ae294b6e2a8af88dd2cb993dfd525418305fa9b75bdfc937",
       "mode": "100644"
     },
     "lib/components/ink_ui/tool_panels/tool_panel_common.dart": {
-      "sha256": "4b2123b62b4efa65b90d0cc46c79a7bffb6848eede7a3711840d75b8ca0f616c",
+      "sha256": "35707a2e9a77be0b25e18e9eb813337928c5ba593a72395f60ba0062f5cbb4cf",
       "mode": "100644"
     },
     "lib/components/kit/kit_controls.dart": {
@@ -925,7 +961,7 @@
       "mode": "100644"
     },
     "lib/components/kit/kit_icon.dart": {
-      "sha256": "2eac19f1f1411eac4091196c7b1d02cb8ce33ded34eac140008b3fe03dcc1121",
+      "sha256": "e8e6a9b96984a40d18615f7a8296bb1335af99e727ad1ebf5890c81b72966637",
       "mode": "100644"
     },
     "lib/components/kit/kit_icons.g.dart": {
@@ -953,7 +989,7 @@
       "mode": "100644"
     },
     "lib/components/kit/kit_pill.dart": {
-      "sha256": "7baf320d2b1a814cef242ab0c1b10362fdbaa63899b7dda74ffac21f89cc5af2",
+      "sha256": "6f8d736b787fd834a09e77ea119ff265e545772d2d4679256b6c47757ee7e6c3",
       "mode": "100644"
     },
     "lib/components/kit/kit_pop_in.dart": {
@@ -977,7 +1013,7 @@
       "mode": "100644"
     },
     "lib/components/kit/kit_tokens.dart": {
-      "sha256": "2290d03473647a7b32c43cd30069b53cd5f2d8b56bd96a6acfa5b5bd1f508a80",
+      "sha256": "fe7969c3c621c7f5943b29c9ac6a9aabd3b760dcd814991232fd0cd80f03bb24",
       "mode": "100644"
     },
     "lib/components/kit/kit_toolbar.dart": {
@@ -1121,7 +1157,7 @@
       "mode": "100644"
     },
     "lib/components/toolbar/editor_bottom_sheet.dart": {
-      "sha256": "d6dbc58e2d5e7ba746ad8a75effab34ccd355115073c91be83840e660590eab1",
+      "sha256": "ab22b3f824667c2103aec8b4263077e954cb149eb3dd0087d6689f9d37a6f2ed",
       "mode": "100644"
     },
     "lib/components/toolbar/export_dialog.dart": {
@@ -1149,7 +1185,7 @@
       "mode": "100644"
     },
     "lib/data/actions/app_action_ids.dart": {
-      "sha256": "2faf35f8c28bc99e032d3c9aa6543786349c14260e10abd91383cb896774c2fa",
+      "sha256": "fafe6916444dde66bb66193976d561138973d62b1688cef03deb48617ebd6010",
       "mode": "100644"
     },
     "lib/data/actions/app_action_registry.dart": {
@@ -1178,6 +1214,10 @@
     },
     "lib/data/audio/recording_entry.dart": {
       "sha256": "b946adfbff7a2ffa9fdfc60c79197b50a0ac0d156edb230c855a057bbdda6d50",
+      "mode": "100644"
+    },
+    "lib/data/audio/records_here.dart": {
+      "sha256": "e316b224b01c7b31b7827c7585e732b61475a76beefd0378950c002bb8e15690",
       "mode": "100644"
     },
     "lib/data/codecs/base64_codec.dart": {
@@ -1213,27 +1253,27 @@
       "mode": "100644"
     },
     "lib/data/editor/editor_core_info.dart": {
-      "sha256": "36c0fcbe065da7c346a8a3a44ff78af1ec4cc3ea36258e012a9cd47dd5721e3e",
+      "sha256": "d666cf2bb66a4f732ce7d8068a3ae75bfcb07d6ffd0af9e9ca1dfec9e541364c",
       "mode": "100644"
     },
     "lib/data/editor/editor_exporter.dart": {
-      "sha256": "8e7f7c8884d40b6b351160dd94b4884af21c8ce0cbe71f64a7b32b57950129a8",
+      "sha256": "b4667dc2f25905c992f404940e45c9106bd032174e6d94d0d8ae7c9d565ab2ef",
       "mode": "100644"
     },
     "lib/data/editor/editor_history.dart": {
-      "sha256": "f9f24c4e43c36e7994ce0bf83d56b44ad30f6a58a0e3a18787cb881e8d3d16d9",
+      "sha256": "2b89924e5baa07012bd5900324646e648ee4199d09a4cb31e54397154cae0822",
       "mode": "100644"
     },
     "lib/data/editor/ink_swap.dart": {
-      "sha256": "14a2cd8a5a2b2c5a0c0d75d949b3adc398b9859a2b4600257f1fac94765dc203",
+      "sha256": "f4c9897d463d319872e9fe4483cf388249ec74f8b31029b31f5448b3dadfa2a2",
       "mode": "100644"
     },
     "lib/data/editor/page.dart": {
-      "sha256": "d09d91e7568b414ed1b9a06eb179c43c8b0cf5927f5a9c8a12fda872570d75fd",
+      "sha256": "ce8b363cb23819c285dff1b79d83446800fcb399787d211ad7ee5e5d869ac3b6",
       "mode": "100644"
     },
     "lib/data/editor/page_clipboard.dart": {
-      "sha256": "51cf1726cfc62fb2d996d451727e3858d011673835fdb554b5c9fd4af73d4ab8",
+      "sha256": "d32ef1463eb1edbce7ac2a916dd13d9ac4817258a9d92e15b29b4113cd14da43",
       "mode": "100644"
     },
     "lib/data/editor/page_link.dart": {
@@ -1241,7 +1281,7 @@
       "mode": "100644"
     },
     "lib/data/editor/page_list.dart": {
-      "sha256": "73214b11062b733a5fbd23ed09614f76d319ec7bcfc956d9ab2a2b2f7a368f31",
+      "sha256": "4738d35cc378ddcd80abe5117649a2bf6f478499b9ed6d23c224985d42bda45c",
       "mode": "100644"
     },
     "lib/data/editor/pdf_outline.dart": {
@@ -1252,12 +1292,24 @@
       "sha256": "61d638c7f4dfb8c001268b970fd28405a04fed6ff2335d171ed1db0fc646839a",
       "mode": "100644"
     },
+    "lib/data/editor/picture_saver.dart": {
+      "sha256": "cb436bc735d2202cf6e1f756ed2d54d4db6f30c0327aa9c871c505a8e5af4a13",
+      "mode": "100644"
+    },
     "lib/data/editor/quick_note.dart": {
-      "sha256": "d34da76972d6fe29520b2e2e042456400b3a3c4e713fa9dd2a10fe9f3f120208",
+      "sha256": "2761527d337fb673ea80390099ce989212c31d0e72161cd023a1405a8bc6453e",
       "mode": "100644"
     },
     "lib/data/editor/saving_state.dart": {
       "sha256": "9fecc169f566b13772df2b4566dae8a2bd8baa19d9c3d24621ec3e3038f8c130",
+      "mode": "100644"
+    },
+    "lib/data/editor/stack_order.dart": {
+      "sha256": "c517e28bfadcf8172c2630aab37b1f9743a318cf43bf4f72182a0267f4361222",
+      "mode": "100644"
+    },
+    "lib/data/editor/text_box.dart": {
+      "sha256": "8a0063c4298a212e5dfbf583d94d1308601634534c0d5ca573abef6c5380ce94",
       "mode": "100644"
     },
     "lib/data/extensions/axis_extensions.dart": {
@@ -1296,6 +1348,10 @@
       "sha256": "18c3780eacf38282cba02ac09885708f98b0360c5b3c4878704fd37d6099eaab",
       "mode": "100644"
     },
+    "lib/data/imports/android_clipboard_bridge.dart": {
+      "sha256": "18e9fa3bff8ce0d792991bd42b600706c385b7fb33c132ba00ca0c30ef1922f6",
+      "mode": "100644"
+    },
     "lib/data/imports/android_document_source.dart": {
       "sha256": "e34887b6a9c3538c273c54faf0a0dcf3e6631dd93cf5a3b846d0fe5d92271e8c",
       "mode": "100644"
@@ -1324,8 +1380,20 @@
       "sha256": "a739406a9eb5d9773db5afe94604be94401ae867c26470c676f20015fdf2cb9a",
       "mode": "100644"
     },
+    "lib/data/ink/ink_clipboard.dart": {
+      "sha256": "d5f66d79017285e388b27667083f8103034731e759c0bf35e94ef55385433832",
+      "mode": "100644"
+    },
     "lib/data/ink/ink_engine.dart": {
-      "sha256": "9ea7951947558d5cd3f60ee2b11719a692893dc49dbc9ed10cdda7a00b718f21",
+      "sha256": "c6db5a6606dd9b11ad540039b5d25adfd4ad0adbc28baae5b9c9bedf2f70286d",
+      "mode": "100644"
+    },
+    "lib/data/ink/ink_fragment.dart": {
+      "sha256": "de2d064f2985a1b2b275ecaf471f3dced045fe41840313528fd8e6acdc129999",
+      "mode": "100644"
+    },
+    "lib/data/ink/ink_hit_test.dart": {
+      "sha256": "e3e0b533b4d0ef2a36ea49ba186c295fd4cc0ef870ad2a8f7d9d5d64f1818758",
       "mode": "100644"
     },
     "lib/data/ink/ink_input_policy.dart": {
@@ -1333,19 +1401,31 @@
       "mode": "100644"
     },
     "lib/data/ink/ink_timing.dart": {
-      "sha256": "102fe5ca27e4a4a1e20baac0a2210494cde8b637847c8627df0d126a4ac6999a",
+      "sha256": "b3b284fc7e2210f870e884bb08d170d456b599219cd3afc04930621362b8367a",
       "mode": "100644"
     },
     "lib/data/ink/ink_tool_state.dart": {
-      "sha256": "546fe4ac6be174740510f31bbe386289adcec442a89b4e9febae19eaf6bebde5",
+      "sha256": "a563a76516c64d858a684ffc9a6b581cc0bcc95e9a5cffd854039cd83fdb2efc",
+      "mode": "100644"
+    },
+    "lib/data/ink/partial_erase.dart": {
+      "sha256": "e68d464660fd329b098af7d52b8e16b0539aaab316202d8a725183887e12e405",
       "mode": "100644"
     },
     "lib/data/ink/pen_kind.dart": {
-      "sha256": "b893bb995209dfcff54d25055d6c47cf3d7213546a2006c19f6a965c39205a4d",
+      "sha256": "e0306ae17193a796e7e9aadfedd7ff67b6d467fe11e0e2ee701f0f7c01e3f1f1",
       "mode": "100644"
     },
     "lib/data/ink/pen_prefs.dart": {
       "sha256": "900c6b5b066dc5d8f73cbbbafbe730ee6db7849467c5e398667fc791faef4d87",
+      "mode": "100644"
+    },
+    "lib/data/ink/selection_ops.dart": {
+      "sha256": "db5f33ab4eff6e0cfab802391f24d0a910577e59487cd1e86da0ac3d0cc828eb",
+      "mode": "100644"
+    },
+    "lib/data/ink/stack_rule.dart": {
+      "sha256": "4a6d50add92d952b075e88fa6f1ab876b332e023015e7a5993e14eeb44fad321",
       "mode": "100644"
     },
     "lib/data/ink/stroke_outline.dart": {
@@ -1353,7 +1433,7 @@
       "mode": "100644"
     },
     "lib/data/ink/stroke_style.dart": {
-      "sha256": "d756e685f477a5efa5554c5fde8d84266a878eda439b58544d371e86069c6aeb",
+      "sha256": "052d623bd30b75cb0b4aaa654ab44f00cd7e9abaf78fad5873a05de124548c32",
       "mode": "100644"
     },
     "lib/data/is_this_a_test.dart": {
@@ -1513,7 +1593,7 @@
       "mode": "100644"
     },
     "lib/data/office/pptx_annotation_carry.dart": {
-      "sha256": "4a592f9c5dc64cfa5e68ac603641570c5dddd3582fc2177f463e9b5061b3ed63",
+      "sha256": "0e98796fd0b9397e93cecec7fd890fbbea21cc2e71e9389d6ce82d20509cc330",
       "mode": "100644"
     },
     "lib/data/office/pptx_find_replace.dart": {
@@ -1613,7 +1693,7 @@
       "mode": "100644"
     },
     "lib/data/planner/handwriting_recognizer.dart": {
-      "sha256": "e22b5ea78f6e99fd0dddfb5e3199fadefb46eb188d2ccd81487dcc5142286ef2",
+      "sha256": "d7b1bb5c52db302ab74e0bb04212f6e67be3c33a37c532ee49c5be29d8ef9f5f",
       "mode": "100644"
     },
     "lib/data/planner/planner_models.dart": {
@@ -1637,7 +1717,7 @@
       "mode": "100644"
     },
     "lib/data/prefs.dart": {
-      "sha256": "b9a4169dfefe9c3c57b862da6442c78555bd6a2d781bdec14b6245ea8161e9b4",
+      "sha256": "fed184e27b804d52785ae5a9e75100d211da41653dbe164e260f6672061c16c5",
       "mode": "100644"
     },
     "lib/data/quota.dart": {
@@ -1665,7 +1745,7 @@
       "mode": "100644"
     },
     "lib/data/settings/app_settings.dart": {
-      "sha256": "d2e007fbf1d1a02fb2b6092aec6423ed0d96b8070ea1802c1c37fe6da7945321",
+      "sha256": "4724f1951be867eaaa21a7dbea6417bbf37fece8e0eac7bca243f270e8240f50",
       "mode": "100644"
     },
     "lib/data/settings/korean_particle.dart": {
@@ -1689,11 +1769,11 @@
       "mode": "100644"
     },
     "lib/data/tools/eraser.dart": {
-      "sha256": "6edbb02db6c402754c3a8b9eebe61a170279a8b043481416cf2466b207352b04",
+      "sha256": "5664143b6ff6ec8b140ae466a2582acfd181efed225fd467d6b17f62bd9a3cec",
       "mode": "100644"
     },
     "lib/data/tools/eraser_targets.dart": {
-      "sha256": "36ece315f97a415a010720f91ec80762cdadc5ba1b1467c802d7d6bf9904afe9",
+      "sha256": "7c270a3f8d4a81362bc300178a624417cb94621a5fe357ecdee1c4c06a9a5309",
       "mode": "100644"
     },
     "lib/data/tools/highlighter.dart": {
@@ -1705,11 +1785,11 @@
       "mode": "100644"
     },
     "lib/data/tools/lasso_targets.dart": {
-      "sha256": "b228bb548899a1255f055baeeb6e70172f4d2eb920dd332bad100d3655e2e82a",
+      "sha256": "f3c7990a242ec6212bcaee83bec93cb27776a2e154389d550a72339da7285333",
       "mode": "100644"
     },
     "lib/data/tools/pen.dart": {
-      "sha256": "96466b0c1f54752eadaedf9c12aeb1645ebd9dc1d819569db1f62b22aaa67550",
+      "sha256": "214dfa2b8b80ccd895b19f7e0df2805fddcc75b2014a7e903cf3f93d2fe1e6bd",
       "mode": "100644"
     },
     "lib/data/tools/pen_box.dart": {
@@ -1725,7 +1805,7 @@
       "mode": "100644"
     },
     "lib/data/tools/select.dart": {
-      "sha256": "82bcf9adbea5bee13c710c8447a6ed600c8fcef8406267ac114ca6fc6d83f967",
+      "sha256": "7d992ff634486c37bf31e07978c86bbb90177d75aa5068bde22cf9b496e2019b",
       "mode": "100644"
     },
     "lib/data/tools/shape_pen.dart": {
@@ -1857,7 +1937,7 @@
       "mode": "100644"
     },
     "lib/data/vault/infinite_document.dart": {
-      "sha256": "3da4f368d4e5fb90ed84cee31651918bcc3ac1d27e35fd3425daede6e13ab31b",
+      "sha256": "52f22c44fe9dae8c32da44d103d0a1b8588bf353be469f310bac68d127f653a9",
       "mode": "100644"
     },
     "lib/data/vault/knowledge_catalog.dart": {
@@ -1965,7 +2045,7 @@
       "mode": "100644"
     },
     "lib/data/vault/thumbnail_cache.dart": {
-      "sha256": "af10387325d2b0e87e5a8173e599cf3d3c98685b103fb80b914af733d8d15bf2",
+      "sha256": "1b807f41297c19cd50ff82c0661d27bfe2222c831e520b732ef53ff7cf0fe0c7",
       "mode": "100644"
     },
     "lib/data/vault/workspace_bookmarks.dart": {
@@ -2233,15 +2313,15 @@
       "mode": "100644"
     },
     "lib/main.dart": {
-      "sha256": "52ccdacbf50ada51e0d366a443cfbf77488492782ec12ae1595a52a3cf242a9f",
+      "sha256": "a5da80bde28548f0843ac4eebce347c41af07ae6a748176734644f4110a50874",
       "mode": "100644"
     },
     "lib/pages/editor/editor.dart": {
-      "sha256": "35c175648ad2295c721645840a7af2eec31c0ab02cac7aeb7441f3f0ff9dd676",
+      "sha256": "fb9640e5226213b951962336babbd6c565d679c0ec52612570351f4d6b582d18",
       "mode": "100644"
     },
     "lib/pages/editor/editor_actions.dart": {
-      "sha256": "43fc8fc1b4bcce872be656e0683ea678e36eef9e29efd1abdd3d8a72a1b3c6d4",
+      "sha256": "4ff9f6f15fda90b996587b15ccbc50539145e2f07543c267b761297b95a9d805",
       "mode": "100644"
     },
     "lib/pages/editor/editor_add_page.dart": {
@@ -2253,39 +2333,67 @@
       "mode": "100644"
     },
     "lib/pages/editor/editor_audio_host.dart": {
-      "sha256": "363f6cb51bf69069b91db43afc702d552f6cffc39a7d494571a43955fda0f44f",
+      "sha256": "1860d4b706abf1935594349dc52d1b2fc467fb6a39f43109ac531603b8aef4e3",
+      "mode": "100644"
+    },
+    "lib/pages/editor/editor_capture.dart": {
+      "sha256": "4b1254b02f3da2204fcb186bbe233bc7b49b38f15a2798d80b53bc9fcf784e66",
       "mode": "100644"
     },
     "lib/pages/editor/editor_chrome.dart": {
       "sha256": "515dc0a7e86b2ff6aa1afbaf4812eb9a80afc53fcc2cf0a833208feb30f02648",
       "mode": "100644"
     },
+    "lib/pages/editor/editor_clipboard.dart": {
+      "sha256": "5101a036e525bf5c1614554fee501ce0103a438bdfc5fdd9a29715607710b987",
+      "mode": "100644"
+    },
     "lib/pages/editor/editor_ink_input.dart": {
-      "sha256": "8a046f1b0b63d528683e3356dce4747e32cc633ee2c669da09d903018dc88039",
+      "sha256": "c3bea8bfa783dc736b9a561c5ece04bcd4f64188b89e1f8232442ebf66ea87db",
+      "mode": "100644"
+    },
+    "lib/pages/editor/editor_lasso_clipboard.dart": {
+      "sha256": "b5d4f62627653eda110202eaddcc39ca895497759bd8156f5dc3206acaf036ed",
       "mode": "100644"
     },
     "lib/pages/editor/editor_page_actions.dart": {
-      "sha256": "d01e6bf19ba005809d63850c2c8e5e1779c2050dafd8f454297bb3b03869e89a",
+      "sha256": "3faa959d33f997f18455215380e086385c11d388a68ac8f4fdacb99187368047",
       "mode": "100644"
     },
     "lib/pages/editor/editor_page_ops.dart": {
-      "sha256": "15655a7edc95661e2dc915c6aac9a9a677577a8c808539f5886d671339a6b80c",
+      "sha256": "7eedad5dc1d0e20ccfb698e3a9eee0e6954170b9daa449fc0d0f372566073366",
       "mode": "100644"
     },
     "lib/pages/editor/editor_quick_note_host.dart": {
       "sha256": "058f67e0977ccd7563610a258721d6c19e5e2bbbcc29edfeaaf7fd2fc755bd7e",
       "mode": "100644"
     },
+    "lib/pages/editor/editor_resize.dart": {
+      "sha256": "eb3617c006d7f4e893cb53b9892ee3af4326e23e0606e93b06fe02bb8c66fbb7",
+      "mode": "100644"
+    },
     "lib/pages/editor/editor_side_host.dart": {
       "sha256": "a1df430ef7d7bd4f1facc4966068fed9fa34c33c8aadd21bc5d0c3cb1554509a",
       "mode": "100644"
     },
+    "lib/pages/editor/editor_text_boxes.dart": {
+      "sha256": "db27a5c0faacdd1973eb5ff1c6e745c53206d49850e6c1be6bdca19e0618c288",
+      "mode": "100644"
+    },
+    "lib/pages/editor/editor_to_text.dart": {
+      "sha256": "0c2ffcb9148bb05c98581007490f7c8701d519ebe06905f9c78ee953b1d2dbe1",
+      "mode": "100644"
+    },
     "lib/pages/editor/editor_toolbar_area.dart": {
-      "sha256": "4614ef553707e59b4f4ea6c6e2b63c43ad98f10e6ae4c07e8b81ff43ae61b07b",
+      "sha256": "a4803219b050119adafa96e1cc47560677e18753de58e9e1bfabbba85e5f4654",
       "mode": "100644"
     },
     "lib/pages/editor/ink_timing_replay.dart": {
-      "sha256": "f76e6a6a578524b35219cb289473f38a27b1f0bcc88034f94df28c9169da36eb",
+      "sha256": "9e892e1d167b8b89da345b542f2cf8e99e3fbe6ee05362af00ee72c62c50b3ce",
+      "mode": "100644"
+    },
+    "lib/pages/editor/ink_timing_steps.dart": {
+      "sha256": "da799d50a2b8e405faf2713dca4bb5ca6ad3317be0ad477f8d51b56ce360a14c",
       "mode": "100644"
     },
     "lib/pages/editor/link_dialog.dart": {
@@ -2417,7 +2525,7 @@
       "mode": "100644"
     },
     "lib/pages/planner/calendar_page.dart": {
-      "sha256": "7fd2f4d5bfb565e8f55f26ab7ca37995a70ac0601e6b32e084c8e68128b9a90a",
+      "sha256": "5975b0ce85aabaf463ebebbaad50a2db1d5f0285aaebcc0b8c5d754f8a1df8b9",
       "mode": "100644"
     },
     "lib/pages/planner/event_sheet.dart": {
@@ -2525,11 +2633,23 @@
       "mode": "100644"
     },
     "lib/pages/workspace/infinite_canvas.dart": {
-      "sha256": "800c5eaffbb42b36156723bcb6c014f30bc90576953422a5caaae44d159f3b19",
+      "sha256": "0a5758b22e13f781a0a7eadee42ce0597b984d1f3ff968411741db240501320f",
+      "mode": "100644"
+    },
+    "lib/pages/workspace/infinite_clipboard.dart": {
+      "sha256": "a23eed332db7df483df042ca0cd1f24bd5e3f3febb9e4a2e8116915686d154c2",
       "mode": "100644"
     },
     "lib/pages/workspace/infinite_ink_adapter.dart": {
-      "sha256": "7ed64c55a6689a75f1156f4936103fe8fcae8b7e57d31e8413d6bc07b5989c5c",
+      "sha256": "812c9cfbe4dd686ae8a7d56ef138b8c70b62d51a12480033acb019da8ebef82a",
+      "mode": "100644"
+    },
+    "lib/pages/workspace/infinite_lasso.dart": {
+      "sha256": "21729d5052bbbce68fe6a4fd0625b48bae6f53ac181f130659800f96e7f44218",
+      "mode": "100644"
+    },
+    "lib/pages/workspace/infinite_painters.dart": {
+      "sha256": "f84b8b0690cd7bf43f7d293007ee26f7ca9f0767af2d8f717f632bfd73ff1326",
       "mode": "100644"
     },
     "lib/pages/workspace/knowledge_panel.dart": {
@@ -2593,7 +2713,7 @@
       "mode": "100644"
     },
     "lib/pages/workspace/study_workspace.dart": {
-      "sha256": "ee35dca0bf2ddb4912405a78c833596ca02289b443b924694516a4b36db2a07c",
+      "sha256": "82baac9392ab24aa9590e34038ea5ab3f9c800856a2bc146d6027965f375ce83",
       "mode": "100644"
     },
     "lib/pages/workspace/synced_block_view.dart": {
@@ -3213,7 +3333,7 @@
       "mode": "100644"
     },
     "scripts/build-android-235.sh": {
-      "sha256": "3e4e6ffb0a67627b44f73b258359e8c1b3e84e667f41ef3467b5ba49956dea65",
+      "sha256": "34d62867b2f1fc2fee96730e56b68f719422fcafc1c2205c5481cfa07565fa62",
       "mode": "100755"
     },
     "scripts/build-hwp-native.ps1": {

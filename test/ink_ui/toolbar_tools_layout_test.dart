@@ -11,24 +11,16 @@ import 'package:saber/data/tools/pencil.dart';
 import 'package:saber/data/tools/select.dart';
 import 'package:saber/data/tools/shape_pen.dart';
 
-/// The editor toolbar's tools (9th draft c): lasso, pen, eraser, text,
-/// shapes, picture on the bar, the laser pen in the ⌄ window; 1 to 6 on the
-/// bar.
+/// The editor toolbar's tools (9th draft c, Task 15b without 「모양」): lasso,
+/// pen, eraser, text, picture on the bar, the laser pen in the ⌄ window; 1
+/// to 6 on the bar.
 void main() {
-  const defaults = [
-    'lasso',
-    'pen',
-    'eraser',
-    'text',
-    'shapes',
-    'image',
-    '!laser',
-  ];
+  const defaults = ['lasso', 'pen', 'eraser', 'text', 'image', '!laser'];
 
   test('the default layout and order', () {
     final layout = ToolbarToolsLayout.decode(const []);
     expect(layout.encode(), defaults);
-    expect(layout.shownIds, ['lasso', 'pen', 'eraser', 'text', 'shapes', 'image']);
+    expect(layout.shownIds, ['lasso', 'pen', 'eraser', 'text', 'image']);
     expect(layout.hiddenIds, ['laser']);
   });
 
@@ -40,10 +32,9 @@ void main() {
       'laser',
       'eraser',
       'text',
-      'shapes',
       'image',
     ]);
-    // a missing tool joins the bar only while it has room
+    // a missing tool joins the bar while it has room
     expect(
       ToolbarToolsLayout.decode(const [
         'laser',
@@ -51,9 +42,8 @@ void main() {
         'lasso',
         'eraser',
         'text',
-        'shapes',
       ]).encode(),
-      ['laser', 'pen', 'lasso', 'eraser', 'text', 'shapes', '!image'],
+      ['laser', 'pen', 'lasso', 'eraser', 'text', 'image'],
     );
   });
 
@@ -70,9 +60,7 @@ void main() {
       ['pen', 'pen'],
       ['emoji'],
       // nothing on the bar
-      ['!lasso', '!pen', '!eraser', '!text', '!shapes', '!image', '!laser'],
-      // seven on the bar
-      ['lasso', 'pen', 'eraser', 'text', 'shapes', 'image', 'laser'],
+      ['!lasso', '!pen', '!eraser', '!text', '!image', '!laser'],
     ]) {
       expect(
         ToolbarToolsLayout.decode(broken).encode(),
@@ -82,11 +70,52 @@ void main() {
     }
   });
 
+  test('a saved layout with shapes drops it and keeps the rest', () {
+    const kept = ['laser', '!lasso', 'pen', 'eraser', '!text', 'image'];
+    expect(
+      ToolbarToolsLayout.decode(const [
+        'laser',
+        '!lasso',
+        'pen',
+        'shapes',
+        'eraser',
+        '!text',
+        'image',
+      ]).encode(),
+      kept,
+    );
+    expect(
+      ToolbarToolsLayout.decode(const [
+        'laser',
+        '!lasso',
+        'pen',
+        '!shapes',
+        'eraser',
+        '!text',
+        'image',
+      ]).encode(),
+      kept,
+    );
+    // with only 「모양」 on the bar, nothing is left on it: the default
+    expect(
+      ToolbarToolsLayout.decode(const [
+        'shapes',
+        '!lasso',
+        '!pen',
+        '!eraser',
+        '!text',
+        '!image',
+        '!laser',
+      ]).encode(),
+      defaults,
+    );
+  });
+
   test('229 layout migrates with hidden flags', () {
     expect(
       ToolbarToolsLayout.migrate(const ['!pen', 'select', 'photo', 'laser'])
           .encode(),
-      ['!pen', 'lasso', 'image', 'laser', 'eraser', 'text', 'shapes'],
+      ['!pen', 'lasso', 'image', 'laser', 'eraser', 'text'],
     );
     // 229's own default: the pencil and highlighter buttons and the 228
     // page actions are gone from the new bar
@@ -102,9 +131,26 @@ void main() {
         '!laser',
         'insertPage',
       ]).encode(),
-      ['pen', 'eraser', 'lasso', 'image', 'text', '!laser', 'shapes'],
+      ['pen', 'eraser', 'lasso', 'image', 'text', '!laser'],
     );
     expect(ToolbarToolsLayout.migrate(const []).encode(), defaults);
+  });
+
+  test('the 229 layout with shapes drops it', () {
+    final layout = ToolbarToolsLayout.migrate(const [
+      'shapes',
+      '!pen',
+      'select',
+    ]);
+    expect(layout.ids, isNot(contains('shapes')));
+    expect(layout.encode(), [
+      '!pen',
+      'lasso',
+      'eraser',
+      'text',
+      'image',
+      '!laser',
+    ]);
   });
 
   // Final review B-7 (Review Focus): broken 229 entries.
@@ -117,7 +163,7 @@ void main() {
     );
     expect(
       ToolbarToolsLayout.migrate(const ['', '!pen', '!', 'select']).encode(),
-      ['!pen', 'lasso', 'eraser', 'text', 'shapes', 'image', '!laser'],
+      ['!pen', 'lasso', 'eraser', 'text', 'image', '!laser'],
     );
   });
 
@@ -127,14 +173,14 @@ void main() {
         stored: const [],
         stored229: const ['!select'],
       ).encode(),
-      ['!lasso', 'pen', 'eraser', 'text', 'shapes', 'image', '!laser'],
+      ['!lasso', 'pen', 'eraser', 'text', 'image', '!laser'],
     );
     expect(
       ToolbarToolsLayout.read(
         stored: const ['laser', '!pen'],
         stored229: const ['!select'],
       ).shownIds,
-      ['laser', 'lasso', 'eraser', 'text', 'shapes', 'image'],
+      ['laser', 'lasso', 'eraser', 'text', 'image'],
     );
   });
 
@@ -148,13 +194,15 @@ void main() {
   });
 
   test('1 to 6 tools on the bar', () {
-    final six = ToolbarToolsLayout.decode(const []);
-    final (tooMany, same) = six.withShown('laser', true);
-    expect(tooMany, ToolbarToolSwitch.tooMany);
-    expect(same.encode(), defaults);
+    // six tools: the laser pen fills the bar (the 6 limit waits for the
+    // emoji tool)
+    final five = ToolbarToolsLayout.decode(const []);
+    final (filled, six) = five.withShown('laser', true);
+    expect(filled, ToolbarToolSwitch.done);
+    expect(six.shownIds, ['lasso', 'pen', 'eraser', 'text', 'image', 'laser']);
 
-    var layout = six;
-    for (final id in ['lasso', 'pen', 'eraser', 'text', 'shapes']) {
+    var layout = five;
+    for (final id in ['lasso', 'pen', 'eraser', 'text']) {
       final (result, next) = layout.withShown(id, false);
       expect(result, ToolbarToolSwitch.done);
       layout = next;
@@ -164,24 +212,29 @@ void main() {
     expect(tooFew, ToolbarToolSwitch.tooFew);
     expect(kept.shownIds, ['image']);
 
-    final (done, five) = six.withShown('pen', false);
+    final (done, four) = five.withShown('pen', false);
     expect(done, ToolbarToolSwitch.done);
-    final (on, back) = five.withShown('laser', true);
+    final (on, back) = four.withShown('laser', true);
     expect(on, ToolbarToolSwitch.done);
-    expect(back.shownIds, ['lasso', 'eraser', 'text', 'shapes', 'image', 'laser']);
+    expect(back.shownIds, ['lasso', 'eraser', 'text', 'image', 'laser']);
   });
 
   test('moving a tool keeps where each one is', () {
-    final layout = ToolbarToolsLayout.decode(const []).moved(6, 0);
+    final layout = ToolbarToolsLayout.decode(const []).moved(5, 0);
     expect(layout.encode(), [
       '!laser',
       'lasso',
       'pen',
       'eraser',
       'text',
-      'shapes',
       'image',
     ]);
+  });
+
+  test('the toolbar has no shapes tool', () {
+    expect([
+      for (final tool in toolbarTools) tool.id,
+    ], isNot(contains('shapes')));
   });
 
   test("the tool in hand shows its toolbar button's icon", () {

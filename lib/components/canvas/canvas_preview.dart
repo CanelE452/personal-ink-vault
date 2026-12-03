@@ -35,6 +35,7 @@ class CanvasPreview extends StatelessWidget implements PreferredSizeWidget {
       currentSelection: null,
       currentToolIsSelect: false,
       currentScale: double.maxFinite,
+      previewOnly: true,
     );
   }
 }

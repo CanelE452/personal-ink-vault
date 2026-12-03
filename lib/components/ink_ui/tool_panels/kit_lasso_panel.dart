@@ -9,7 +9,7 @@ import 'package:stow_plain/stow_plain.dart';
 
 /// 「올가미 선택」 (preview 10th draft `lassoPop`), opened from the chosen
 /// lasso button: 「올가미 유형」 자유 · 사각형 as cards, then 「선택 대상」
-/// 손글씨 · 형광펜 · 도형 · 사진. One target always stays on
+/// 손글씨 · 형광펜 · 도형 · 사진 · 글상자. One target always stays on
 /// ([LassoTargets]): the last one on keeps its look but cannot be turned off,
 /// and a red note under the rows says so while it is the only one.
 ///
@@ -67,6 +67,7 @@ class KitLassoPanel extends StatelessWidget {
             (all[1], '형광펜', 'highlighter'),
             (all[2], '도형', 'shape'),
             (all[3], '사진', 'images'),
+            (all[4], '글상자', 'textBoxes'),
           ])
             if (shown.contains(target))
               ToolSwitchRow(

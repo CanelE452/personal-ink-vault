@@ -7,7 +7,6 @@ import 'package:saber/components/kit/kit_pill.dart';
 import 'package:saber/components/kit/kit_popover.dart';
 import 'package:saber/components/kit/kit_text.dart';
 import 'package:saber/components/kit/kit_tokens.dart';
-import 'package:saber/data/actions/app_action_ids.dart';
 import 'package:saber/data/actions/app_action_registry.dart';
 import 'package:saber/data/ink/ink_engine.dart';
 import 'package:saber/data/prefs.dart';
@@ -164,12 +163,12 @@ Future<void> openFromFloatingBar(
 /// The tool pill while the eraser is in hand (preview 10th draft 1-d,
 /// `fbHtml`): the kind chip, 「고급 설정」, a line, then the three sizes.
 /// The chip opens 「지우개 종류」 and the toggles button 「고급 설정」, each
-/// hanging under its button; 「쪽 비우기」 there asks first and then runs the
-/// document's `clearPage`. The sizes are shortcuts to the slider's 10, 40 and
-/// 80; the one equal to the size in hand is ringed. Circle select does not
-/// use the size, so they are dimmed then. It follows the eraser's settings
-/// wherever they change. Its windows offer only the kinds and targets
-/// [engine] has.
+/// hanging under its button; with [counts] its buttons run the document's
+/// `selectiveErase` and `clearPage`. The sizes are shortcuts to the
+/// slider's 10, 40 and 80; the one equal to the size in hand is ringed.
+/// Circle select does not use the size, so they are dimmed then. It follows
+/// the eraser's settings wherever they change. Its windows offer only the
+/// kinds and targets [engine] has.
 class FloatingBarEraserPill extends StatefulWidget {
   const new({
     super.key,
@@ -178,6 +177,7 @@ class FloatingBarEraserPill extends StatefulWidget {
     this.raised = false,
     this.scrollController,
     this.engine = InkEngineSupport.editor,
+    this.counts,
   });
 
   final Axis axis;
@@ -185,8 +185,12 @@ class FloatingBarEraserPill extends StatefulWidget {
   /// What the document's ink engine has.
   final InkEngineSupport engine;
 
-  /// The document's actions: 「쪽 비우기」 runs `clearPage` from here.
+  /// The document's actions: 「고급 설정」's buttons run them.
   final AppActionRegistry actions;
+
+  /// The page's things by kind, for 「고급 설정」 ([KitEraserAdvancedPanel]);
+  /// null: a document without pages, no counts and no buttons.
+  final InkTargetCounts? counts;
 
   /// Whether the bar is picked up ([KitPill.raised]).
   final bool raised;
@@ -219,13 +223,6 @@ class _FloatingBarEraserPillState extends State<FloatingBarEraserPill> {
       toolWindow: true,
     );
     if (mounted) setState(() => _open = null);
-  }
-
-  /// Closes 「고급 설정」, asks, then clears the page.
-  Future<void> _clearPage(BuildContext window) async {
-    Navigator.of(window).pop();
-    if (!await confirmClearPage(context) || !mounted) return;
-    widget.actions.run(AppActionIds.clearPage, context);
   }
 
   @override
@@ -281,11 +278,13 @@ class _FloatingBarEraserPillState extends State<FloatingBarEraserPill> {
                   _openWindow(
                     'advanced',
                     _advancedAnchor,
-                    (window) => KitEraserAdvancedPanel(
-                      onClearPage: widget.actions.has(AppActionIds.clearPage)
-                          ? () => unawaited(_clearPage(window))
-                          : null,
-                      engine: widget.engine,
+                    (window) => AppActionScope(
+                      actions: widget.actions,
+                      child: KitEraserAdvancedPanel(
+                        onClose: () => Navigator.of(window).pop(),
+                        counts: widget.counts,
+                        engine: widget.engine,
+                      ),
                     ),
                   ),
                 );

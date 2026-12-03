@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/components/ink_ui/floating_bar/kit_floating_bar.dart';
+import 'package:saber/components/ink_ui/pen_panel/kit_pen_panel.dart';
 import 'package:saber/components/ink_ui/pen_panel/size_level.dart';
 import 'package:saber/components/kit/kit_icon.dart';
 import 'package:saber/data/actions/app_action.dart';
@@ -14,7 +15,9 @@ import 'package:saber/data/actions/app_action_registry.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/_tool.dart';
+import 'package:saber/data/tools/highlighter.dart';
 import 'package:saber/data/tools/pen.dart';
+import 'package:saber/data/tools/shape_pen.dart';
 
 import '../ink_ui/pen_panel_harness.dart'
     show ShownToolHost, resetPenPanelState;
@@ -27,6 +30,9 @@ import '../utils/screen_capture.dart';
 /// so the normal suite writes no files.
 final _capture = Platform.environment['PIV_CAPTURE'] == '1';
 final _outDir = captureDir('build/screen-review/t12');
+
+/// Task 15b's tool slots, beside preview 1-g (`#fbarslots`) rendered there.
+final _slotsDir = captureDir('build/screen-review/t15b');
 const _latin = captureLatin;
 const _korean = captureKorean;
 const _screen = Size(600, 600);
@@ -67,14 +73,16 @@ void _repaintAll(GlobalKey boundary) {
   mark(boundary.currentContext!.findRenderObject()!);
 }
 
-/// Writes [boundary]'s picture as [name]; with [crop] only that part of it
-/// (in logical pixels).
+/// Writes [boundary]'s picture as [name] (in [dir], else the t12 folder);
+/// with [crop] only that part of it (in logical pixels).
 Future<void> _shoot(
   WidgetTester tester,
   GlobalKey boundary,
   String name, {
   Rect? crop,
+  String? dir,
 }) async {
+  final outDir = dir ?? _outDir;
   // flutter_test draws shadows without blur (debugDisableShadows); the app
   // draws them blurred, so they are turned on for the picture. The flag must
   // be back before the test ends.
@@ -110,8 +118,8 @@ Future<void> _shoot(
         image = cut;
       }
       final png = (await image.toByteData(format: ui.ImageByteFormat.png))!;
-      Directory(_outDir).createSync(recursive: true);
-      File('$_outDir/$name').writeAsBytesSync(png.buffer.asUint8List());
+      Directory(outDir).createSync(recursive: true);
+      File('$outDir/$name').writeAsBytesSync(png.buffer.asUint8List());
       image.dispose();
     });
   } finally {
@@ -124,15 +132,19 @@ Future<void> _shoot(
 /// The bar with [tool] in hand on the preview's paper, the canvas area as
 /// big as the bar and 10 around it ([bar] is the value sheet's size) unless
 /// [page] is given, the undo action on and the redo action off as in the
-/// preview.
+/// preview, and 「도형」 as the editor has it (the shape slot, Task 15b). With
+/// [overlay] the picture is the whole [screen], so the windows the bar opens
+/// are in it.
 Future<GlobalKey> _pumpBar(
   WidgetTester tester,
   Tool tool,
   Size bar, {
   Size? page,
+  bool overlay = false,
+  Size screen = _screen,
 }) async {
   await tester.runAsync(loadCaptureFonts);
-  tester.view.physicalSize = _screen * 2;
+  tester.view.physicalSize = screen * 2;
   tester.view.devicePixelRatio = 2;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -142,6 +154,7 @@ Future<GlobalKey> _pumpBar(
     for (final (id, icon, label, enabled) in const [
       (AppActionIds.undo, KitIconName.undo, '실행 취소', true),
       (AppActionIds.redo, KitIconName.redo, '다시 실행', false),
+      (AppActionIds.toolShapes, KitIconName.shapes, '도형', true),
     ])
       AppAction(
         id: id,
@@ -154,33 +167,32 @@ Future<GlobalKey> _pumpBar(
   final collapsed = ValueNotifier(false);
   addTearDown(collapsed.dispose);
   final boundary = GlobalKey();
-  await tester.pumpWidget(
-    MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(fontFamily: _latin, fontFamilyFallback: const [_korean]),
-      home: Align(
-        alignment: Alignment.topLeft,
-        child: RepaintBoundary(
-          key: boundary,
-          child: SizedBox(
-            width: page?.width ?? bar.width + 2 * _margin,
-            height: page?.height ?? bar.height + 2 * _margin,
-            child: Stack(
-              children: [
-                const Positioned.fill(child: CustomPaint(painter: _Paper())),
-                Positioned.fill(
-                  child: KitFloatingBar(
-                    host: ShownToolHost(tool),
-                    actions: acts,
-                    penPanelCollapsed: collapsed,
-                  ),
-                ),
-              ],
-            ),
+  final canvas = SizedBox(
+    width: page?.width ?? bar.width + 2 * _margin,
+    height: page?.height ?? bar.height + 2 * _margin,
+    child: Stack(
+      children: [
+        const Positioned.fill(child: CustomPaint(painter: _Paper())),
+        Positioned.fill(
+          child: KitFloatingBar(
+            host: ShownToolHost(tool),
+            actions: acts,
+            penPanelCollapsed: collapsed,
           ),
         ),
-      ),
+      ],
     ),
+  );
+  final app = MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(fontFamily: _latin, fontFamilyFallback: const [_korean]),
+    home: Align(
+      alignment: Alignment.topLeft,
+      child: overlay ? canvas : RepaintBoundary(key: boundary, child: canvas),
+    ),
+  );
+  await tester.pumpWidget(
+    overlay ? RepaintBoundary(key: boundary, child: app) : app,
   );
   await tester.pumpAndSettle();
   return boundary;
@@ -232,8 +244,8 @@ final _states = <_State>[
       tool: _finePen,
       set: () {},
       focus: null,
-      bar: upright ? const Size(40, 416) : const Size(440, 40),
-      pill: upright ? 330 : 354,
+      bar: upright ? const Size(40, 382) : const Size(406, 40),
+      pill: upright ? 296 : 320,
     ),
   // the focus on the second dot, then on the chosen first one (v8h line 111)
   // the width icon at the size numbers 7, 52 and 97 (v8k, §13), put
@@ -245,8 +257,8 @@ final _states = <_State>[
       tool: () => _finePenAt(level),
       set: () {},
       focus: null,
-      bar: const Size(440, 40),
-      pill: 354,
+      bar: const Size(406, 40),
+      pill: 320,
     ),
   for (final (name, dot) in const [
     ('v8h-dot-focus-a', 1),
@@ -258,8 +270,8 @@ final _states = <_State>[
       tool: _finePen,
       set: () {},
       focus: dot,
-      bar: const Size(440, 40),
-      pill: 354,
+      bar: const Size(406, 40),
+      pill: 320,
     ),
   // the eraser's 10th draft bar: eraser_lasso_capture_test.dart; the lasso
   // has no bar any more
@@ -332,7 +344,7 @@ void main() {
     final boundary = await _pumpBar(
       tester,
       _finePenAt(37),
-      const Size(440, 40),
+      const Size(406, 40),
       page: const Size(560, 140),
     );
     // on the redo button, which is off, so no button shows the press
@@ -346,13 +358,13 @@ void main() {
       tester,
       boundary,
       'app-v8k-grabbed.png',
-      crop: const Rect.fromLTWH(46, 26, 488, 88),
+      crop: const Rect.fromLTWH(46, 26, 454, 88),
     );
     final check = _Checks();
     final bar = tester.getRect(find.byKey(const ValueKey('kit-floating-bar')));
     check('bar left', bar.left, 70);
     check('bar top', bar.top, 50);
-    check('bar width', bar.width, 440);
+    check('bar width', bar.width, 406);
     check('bar height', bar.height, 40);
     check.done();
     // let go further right: it stays across the top, which this page fits
@@ -361,4 +373,49 @@ void main() {
     await hold.up();
     await tester.pumpAndSettle();
   }, skip: !_capture);
+
+  // Task 15b: the tool slots across the top (preview 1-g `#fbarslots`): its
+  // first state holds the fine pen; `#g13=penopen` (the pen window open from
+  // the pen slot), `=hl`, `=shape`, and the calligraphy pen's slot (line
+  // 5626). The bar is 406 long, its tool pill 320 (three slots for five
+  // pens: 474 and 388 less two buttons and their gaps).
+  for (final (name, tool, open) in <(String, Tool Function(), bool)>[
+    ('slots-pen', _finePen, false),
+    ('slots-pen-open', _finePen, true),
+    ('slots-hl', () => Highlighter.currentHighlighter, false),
+    ('slots-shape', ShapePen.new, false),
+    ('slots-calli', Pen.calligraphyPen, false),
+  ]) {
+    testWidgets('floating bar $name', (tester) async {
+      stows.floatingBarPosition.value = 'top';
+      final boundary = await _pumpBar(
+        tester,
+        tool(),
+        const Size(406, 40),
+        // the window stays on the page area: a page as big as the screen
+        page: open ? const Size(600, 800) : null,
+        overlay: open,
+        screen: open ? const Size(600, 800) : _screen,
+      );
+      if (open) {
+        await tester.tap(find.byKey(const ValueKey('floating-bar-slot-pen')));
+        await tester.pumpAndSettle();
+        expect(find.byType(KitPenPanel), findsOneWidget);
+      }
+      await _shoot(tester, boundary, 'app-$name.png', dir: _slotsDir);
+      final check = _Checks();
+      final bar = tester.getRect(
+        find.byKey(const ValueKey('kit-floating-bar')),
+      );
+      check('bar left', bar.left, _margin);
+      check('bar top', bar.top, _margin);
+      check('bar width', bar.width, 406);
+      check('bar height', bar.height, 40);
+      final pill = tester.getSize(
+        find.byKey(const ValueKey('floating-bar-tool-pill')),
+      );
+      check('tool pill along', pill.width, 320);
+      check.done();
+    }, skip: !_capture);
+  }
 }

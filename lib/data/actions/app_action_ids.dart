@@ -38,6 +38,22 @@ abstract final class AppActionIds {
   static const deleteSelection = 'deleteSelection';
   static const recolorSelection = 'recolorSelection';
   static const linkSelection = 'linkSelection';
+  // Stage 2 Task 21: the lasso's resize handles show (lasso ⋯ 「크기
+  // 바꾸기」).
+  static const resizeSelection = 'resizeSelection';
+  // Stage 2 Task 22: lasso ⋯ 「맨 앞으로」 「맨 뒤로」, one undo step each.
+  static const bringToFront = 'bringToFront';
+  static const sendToBack = 'sendToBack';
+  // Stage 2 Task 23: lasso ⋯ 「자르기」 「복사하기」 (the app's clipboard
+  // and, as a picture, the system's); `paste` puts in what was copied last.
+  static const cutSelection = 'cutSelection';
+  static const copySelection = 'copySelection';
+  // Stage 2 Task 24: lasso ⋯ 「화면 캡처」: the lasso's box becomes the
+  // region of a picture to save, share or copy.
+  static const captureSelection = 'captureSelection';
+  // Stage 2 Task 25: lasso ⋯ 「글자로 바꾸기」: the lassoed handwriting
+  // becomes a text box.
+  static const selectionToText = 'selectionToText';
   static const pageList = 'pageList';
 
   // Tools, published by the editor. `checked` is whether it is the current tool.
@@ -83,9 +99,11 @@ abstract final class AppActionIds {
   static const canvasSave = 'canvasSave';
   static const toolMove = 'toolMove';
 
-  // Later stages: nobody publishes these in stage 1, so their menu rows hide.
-  // The editor publishes pageBookmark (supplement Task 9) and outlineAdd
-  // (Task 10) where the note's vault holds page marks.
+  // Later stages: the menu rows of those nobody publishes yet hide. The
+  // editor publishes pageBookmark (supplement Task 9) and outlineAdd
+  // (Task 10) where the note's vault holds page marks, selectiveErase
+  // (stage 2 Task 19: the eraser window's 「켠 대상 지우기」, not a menu row)
+  // and alignObjects (stage 2 Task 22: ⋯ 「객체 정렬」, `checked` when on).
   static const pageBookmark = 'pageBookmark';
   static const pageCopy = 'pageCopy';
   static const pageRotate = 'pageRotate';
@@ -180,6 +198,13 @@ abstract final class AppActionIds {
     deleteSelection,
     recolorSelection,
     linkSelection,
+    resizeSelection,
+    bringToFront,
+    sendToBack,
+    cutSelection,
+    copySelection,
+    captureSelection,
+    selectionToText,
     pageList,
     toolLasso,
     toolPen,

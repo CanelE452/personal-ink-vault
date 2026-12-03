@@ -30,6 +30,7 @@ import 'legacy_notes.dart';
 /// pictures were made on Windows: other systems draw text and curves a little
 /// differently.
 final _make = Platform.environment['PIV_MAKE_LEGACY'] == '1';
+final _makeStage2 = Platform.environment['PIV_MAKE_STAGE2'] == '1';
 final _skipPictures = !Platform.isWindows;
 final _bundle = Directory('test/ink/legacy');
 
@@ -137,6 +138,10 @@ void main() {
     await tester.runAsync(() => writeLegacyNotes(_bundle));
   }, skip: !_make);
 
+  testWidgets('writes the stage-2 notes', (tester) async {
+    await tester.runAsync(() => writeStage2Notes(_bundle));
+  }, skip: !_makeStage2);
+
   for (final name in legacyNoteNames.where((n) => n != 'pencil')) {
     testWidgets('legacy $name renders the same', (tester) async {
       final core = await tester.runAsync(() => open(name));
@@ -148,6 +153,21 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       core.dispose();
     }, skip: _make || _skipPictures);
+  }
+
+  // Task 17: the boxes over the page text, drawn by the editor's page with
+  // no box chosen (the picture made once after the 12th draft review)
+  for (final name in stage2NoteNames) {
+    testWidgets('legacy $name renders the same', (tester) async {
+      final core = await tester.runAsync(() => open(name));
+      await drawPage(tester, core!);
+      await expectLater(
+        find.byKey(const ValueKey('render-under-test')),
+        matchesGoldenFile('goldens/legacy/$name.png'),
+      );
+      await tester.pumpWidget(const SizedBox());
+      core.dispose();
+    }, skip: _makeStage2 || _skipPictures);
   }
 
   testWidgets('legacy pencil renders the same with and without the shader', (

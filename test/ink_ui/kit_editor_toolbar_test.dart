@@ -112,7 +112,7 @@ void main() {
     publish();
     await pumpBar(tester);
     final xs = [
-      for (final id in ['lasso', 'pen', 'eraser', 'text', 'shapes', 'image'])
+      for (final id in ['lasso', 'pen', 'eraser', 'text', 'image'])
         tester.getCenter(tool(id)).dx,
     ];
     for (var i = 1; i < xs.length; i++) {
@@ -131,7 +131,6 @@ void main() {
       '펜',
       '지우개',
       '텍스트',
-      '모양',
       '사진',
       '도구 더 보기',
       '노트 추가',
@@ -155,10 +154,32 @@ void main() {
     expect(selected(tester, tool('pen')), isTrue);
   });
 
-  testWidgets('tool buttons run their actions', (tester) async {
-    publish(checked: AppActionIds.toolLasso, without: {AppActionIds.toolShapes});
+  testWidgets('the pen button stays lit with the shape pen in hand and only '
+      'shows or hides the bar', (tester) async {
+    publish(checked: AppActionIds.toolShapes);
     await pumpBar(tester);
-    expect(tool('shapes'), findsNothing, reason: 'no action, no button');
+    expect(selected(tester, tool('pen')), isTrue);
+    await tester.tap(tool('pen'));
+    await tester.pump();
+    expect(floatingBar.value, isFalse);
+    await tester.tap(tool('pen'));
+    await tester.pump();
+    expect(floatingBar.value, isTrue);
+    expect(ran, isNot(contains(AppActionIds.toolPen)));
+    expect(ran, isEmpty);
+  });
+
+  testWidgets('there is no 모양 button', (tester) async {
+    publish();
+    await pumpBar(tester);
+    expect(tool('shapes'), findsNothing);
+    expect(find.byTooltip('모양'), findsNothing);
+  });
+
+  testWidgets('tool buttons run their actions', (tester) async {
+    publish(checked: AppActionIds.toolLasso, without: {AppActionIds.toolText});
+    await pumpBar(tester);
+    expect(tool('text'), findsNothing, reason: 'no action, no button');
     await tester.tap(tool('pen'));
     await tester.tap(tool('image'));
     await tester.tap(find.byKey(const ValueKey('editor-page-list')));
@@ -410,8 +431,13 @@ void main() {
     expect(line.size, const Size(1, 22));
     expect(line.left - mode.right, 7);
     expect(lasso.left - line.right, 7);
-    // the bar's middle starts at 122 on a 586 bar (values §14-3)
-    expect(mode.left - tester.getRect(find.byType(KitEditorToolbar)).left, 122);
+    // the bar's middle starts at 122 on a 586 bar (values §14-3); without
+    // 「모양」 (Task 15b) it is one button and its gap (37) shorter and stays
+    // centred: 122 + 37 / 2
+    expect(
+      mode.left - tester.getRect(find.byType(KitEditorToolbar)).left,
+      140.5,
+    );
   });
 
   testWidgets('the windows have the 9th draft c rows and heads', (
@@ -515,7 +541,6 @@ void main() {
       'editor-tool-pen',
       'editor-tool-eraser',
       'editor-tool-text',
-      'editor-tool-shapes',
       'editor-tool-image',
       'editor-tools-more',
     ]) {

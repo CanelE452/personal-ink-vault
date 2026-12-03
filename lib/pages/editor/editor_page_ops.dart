@@ -142,9 +142,7 @@ extension _EditorPageMenu on EditorState {
     editable: () => !_noteLocked,
     canPaste: () => PageClipboard.current.value != null,
     canDelete: canDeletePage,
-    canClear: (index) =>
-        coreInfo.pages[index].strokes.isNotEmpty ||
-        coreInfo.pages[index].images.isNotEmpty,
+    canClear: (index) => coreInfo.pages[index].hasClearable,
     move: movePage,
     run: _runPageAction,
   );
@@ -166,7 +164,7 @@ extension _EditorPageMenu on EditorState {
         pastePageAfter(index);
         if (coreInfo.pages.length > count) _tellPage('쪽을 붙여넣었습니다');
       case .clear:
-        clearPage(index);
+        unawaited(_clearPageAsking(index));
       case .delete:
         // not by the page count: deleting the last page puts an empty one in
         if (deletePageAt(index)) _tellPage('쪽을 삭제했습니다', undoable: true);
@@ -214,6 +212,46 @@ extension _EditorPageMenu on EditorState {
       case .nothing:
     }
   }
+
+  /// Asks (the 「쪽 비우기」 question), then empties page [index] and says
+  /// so with 「되돌리기」. Nothing on a locked note or an empty page: no
+  /// question either.
+  Future<void> _clearPageAsking(int index) async {
+    final page = coreInfo.pages[index];
+    if (_noteLocked || !page.hasClearable) return;
+    if (!await confirmClearPage(context) || !mounted) return;
+    final at = coreInfo.pages.indexOf(page);
+    if (at == -1) return;
+    clearPage(at);
+    if (!page.hasClearable) _tellPage('쪽을 비웠습니다', undoable: true);
+  }
+
+  /// 「켠 대상 지우기」: takes the eraser's kinds on ([EraserTargets]) off
+  /// the page in view as one undo step, with no question, and says how many
+  /// went with 「되돌리기」.
+  void _eraseTargets() {
+    if (_noteLocked) return;
+    final page = coreInfo.pages.elementAtOrNull(currentPageIndex);
+    if (page == null) return;
+    final taken = takeKinds(page, EraserTargets.value);
+    final swap = taken.swap;
+    final count =
+        swap.removedStrokes.length +
+        swap.removedImages.length +
+        swap.removedTextBoxes.length;
+    if (count == 0) return;
+    pageList.recordReplace([taken]);
+    autosaveAfterDelay();
+    _setState();
+    _tellPage('$count개를 지웠습니다', undoable: true);
+  }
+
+  /// The page in view's things by kind, for the eraser's window.
+  Map<StrokeKind, int> _targetCounts() =>
+      switch (coreInfo.pages.elementAtOrNull(currentPageIndex)) {
+        final page? => inkCountsOf(page),
+        null => const {},
+      };
 
   /// Says [text] in the undo notice. With [undoable], 「되돌리기」 undoes the
   /// change just recorded, if it is still the last one; the next change (or

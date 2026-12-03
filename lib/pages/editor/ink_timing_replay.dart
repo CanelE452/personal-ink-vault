@@ -15,25 +15,33 @@ import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/canvas_gesture_detector.dart';
 import 'package:saber/components/canvas/interactive_canvas.dart';
 import 'package:saber/components/kit/kit_pen_art.dart';
+import 'package:saber/data/actions/app_action_ids.dart';
+import 'package:saber/data/actions/app_action_registry.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/ink/ink_timing.dart';
 import 'package:saber/data/ink/pen_kind.dart';
 import 'package:saber/data/ink/stroke_style.dart';
+import 'package:saber/data/planner/handwriting_recognizer.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/tools/eraser.dart';
 import 'package:saber/data/tools/highlighter.dart';
 import 'package:saber/data/tools/pen.dart';
+import 'package:saber/data/tools/select.dart';
 import 'package:saber/data/vault/library_store.dart';
 import 'package:saber/data/vault/saber_ink_adapter.dart';
 import 'package:saber/data/vault/workspace_store.dart';
 import 'package:saber/pages/editor/editor.dart';
 import 'package:sbn/tool_id.dart';
 
+part 'ink_timing_steps.dart';
+
 /// The vault folder a measurement build puts its notes in.
 const inkTimingFolder = '측정';
 
-/// The notes of tablet measurement 1, made in [inkTimingFolder] the first
-/// time a measurement build starts. Opening one plays its input.
+/// The notes of the tablet measurements, made in [inkTimingFolder] the first
+/// time a measurement build starts (those marked [later]: the first time the
+/// build of measurement 3 starts). Opening one plays its input.
 enum InkTimingNote {
   /// Pages of 1,500 pen strokes each: panned at 100% and 300%.
   strokes('측정 1 · 획 1500'),
@@ -43,11 +51,21 @@ enum InkTimingNote {
   highlighters('측정 1 · 형광펜 층 10'),
 
   /// One empty page: each measured pen draws one long stroke on it.
-  empty('측정 1 · 빈 쪽');
+  empty('측정 1 · 빈 쪽'),
 
-  new(this.title);
+  /// One page of 2,000 pen strokes: the partial eraser, the lasso and the
+  /// resize handles.
+  page2000('측정 3 · 획 2000', later: true),
+
+  /// One page of 30 strokes of handwriting: 「글자로 바꾸기」.
+  writing('측정 3 · 글씨 30', later: true);
+
+  new(this.title, {this.later = false});
 
   final String title;
+
+  /// Made by the build of measurement 3, not before.
+  final bool later;
 
   static InkTimingNote? ofTitle(String title) =>
       values.firstWhereOrNull((note) => note.title == title);
@@ -68,6 +86,10 @@ EditorCoreInfo buildTimingNote(InkTimingNote note, {required String filePath}) {
       }
     case InkTimingNote.empty:
       core.pages.add(EditorPage());
+    case InkTimingNote.page2000:
+      core.pages.add(_gridPage());
+    case InkTimingNote.writing:
+      core.pages.add(_writingPage());
   }
   return core;
 }
@@ -209,12 +231,18 @@ typedef _PageArea = ({
 ///
 /// A replay that is not [enabled] makes no notes and plays nothing.
 class InkTimingReplay {
-  new({this.enabled = inkTimingOn, this.write = writeTimingResult});
+  new({
+    this.enabled = inkTimingOn,
+    this.write = writeTimingResult,
+    this.writeSteps = writeStepResult,
+  });
 
   final bool enabled;
 
   /// Where each result goes: [writeTimingResult] (a test keeps them).
   final Future<void> Function(InkTimingResult result) write;
+
+  final Future<void> Function(InkStepResult result) writeSteps;
 
   static final _log = Logger('InkTimingReplay');
 
@@ -263,28 +291,34 @@ class InkTimingReplay {
   /// this vault or another, also when the folder or a note was deleted; it
   /// only looks for the folder, for [noteLoaded]. Notes made before the
   /// strokes note was saved grouped by tool (measurement 1) get that note
-  /// saved again, once (marked `ink-timing/grouped`). True when it made or
-  /// saved a note.
+  /// saved again, once (marked `ink-timing/grouped`). The notes of
+  /// measurement 3 ([InkTimingNote.later]) are made the same way, once more
+  /// for an app that made its notes before (marked
+  /// `ink-timing/seeded-measure3`), in the folder it finds. True when it
+  /// made or saved a note.
   ///
   /// First it puts back the settings a replay cut off while it played (the
-  /// app killed) kept there ([_putBackSettings]).
+  /// app killed) kept there ([_putBackSettings]), also in a build without
+  /// measuring (one installed over a measurement build), which then makes
+  /// nothing.
   Future<bool> seedNotes(
     NoteRepository repository, {
     Directory? directory,
   }) async {
-    if (!enabled) return false;
     try {
       final root = directory ?? await getApplicationSupportDirectory();
-      _directory = root;
       try {
         _putBackSettings(root);
       } catch (e, stackTrace) {
         // the notes are made all the same
         _log.warning('측정 재생이 남긴 설정을 되돌리지 못했습니다', e, stackTrace);
       }
+      if (!enabled) return false;
+      _directory = root;
       if (repository.formatVersion < 2) return false;
       final marker = File('${root.path}/ink-timing/seeded');
       final grouped = File('${root.path}/ink-timing/grouped');
+      final measure3 = File('${root.path}/ink-timing/seeded-measure3');
       Future<void> mark(File file) async {
         await file.parent.create(recursive: true);
         await file.writeAsString('${DateTime.now().toIso8601String()}\n');
@@ -297,7 +331,24 @@ class InkTimingReplay {
       final store = WorkspaceStore(repository);
       if (marker.existsSync()) {
         _folderId = found?.id;
-        if (grouped.existsSync()) return false;
+        var added = false;
+        if (!measure3.existsSync()) {
+          // notes made before measurement 3 have none of its notes
+          if (found != null) {
+            final there = {
+              for (final note in await store.list())
+                if (note.folderId == found.id) note.title,
+            };
+            for (final kind in InkTimingNote.values) {
+              if (!kind.later || there.contains(kind.title)) continue;
+              final note = await store.create(kind.title, folderId: found.id);
+              await _save(store, note, kind);
+              added = true;
+            }
+          }
+          await mark(measure3);
+        }
+        if (grouped.existsSync()) return added;
         // made by measurement 1, which saved the strokes note in the order
         // it was drawn: saved again once, it opens grouped by tool
         final strokes = found == null
@@ -309,7 +360,7 @@ class InkTimingReplay {
               );
         if (strokes != null) await _save(store, strokes, InkTimingNote.strokes);
         await mark(grouped);
-        return strokes != null;
+        return strokes != null || added;
       }
       final folder = found ?? await library.createFolder(inkTimingFolder);
       _folderId = folder.id;
@@ -326,6 +377,7 @@ class InkTimingReplay {
       }
       await mark(marker);
       await mark(grouped);
+      await mark(measure3);
       return made;
     } catch (e, stackTrace) {
       _log.warning('측정 노트를 만들지 못했습니다', e, stackTrace);
@@ -383,6 +435,33 @@ class InkTimingReplay {
     return true;
   }
 
+  /// The names of the results the replay of [note] writes, in order; none
+  /// when the replay is not [enabled].
+  List<String> stepNames(InkTimingNote note) => !enabled
+      ? const []
+      : switch (note) {
+          InkTimingNote.empty => [
+            for (final (kind, dash) in _pens) _drawName(kind, dash),
+          ],
+          InkTimingNote.strokes => const ['pan-strokes-100', 'pan-strokes-300'],
+          InkTimingNote.highlighters => const ['pan-highlighters-100'],
+          InkTimingNote.page2000 => const [
+            _eraseFrames,
+            _eraseMoves,
+            _eraseLiftHandler,
+            _eraseLift,
+            _lassoHandler,
+            _lassoVisible,
+            _resizeFrames,
+            _resizeEnd,
+          ],
+          InkTimingNote.writing => const [_toTextName],
+        };
+
+  static String _drawName(KitPenKind kind, KitPenDash dash) =>
+      'draw-${kind.previewId}'
+      '${dash == KitPenDash.solid ? '' : '-${dash.name}'}';
+
   /// Stops a replay that is playing or waiting.
   void cancel() {
     _generation++;
@@ -418,6 +497,8 @@ class InkTimingReplay {
           InkTimingNote.highlighters => await _pan(open, 'pan-highlighters', [
             1,
           ]),
+          InkTimingNote.page2000 => await _pageSteps(open),
+          InkTimingNote.writing => await _toTextStep(open),
         };
       }
     } catch (e, stackTrace) {
@@ -463,9 +544,7 @@ class InkTimingReplay {
     try {
       for (final (kind, dash) in _pens) {
         editor.currentTool = _penOf(kind, dash);
-        final name =
-            'draw-${kind.previewId}'
-            '${dash == KitPenDash.solid ? '' : '-${dash.name}'}';
+        final name = InkTimingReplay._drawName(kind, dash);
         final page = editor.coreInfo.pages.first;
         final strokes = page.strokes.length;
         final measured = await _measure(
@@ -507,7 +586,7 @@ class InkTimingReplay {
   /// Keeps the settings [_drawPens] changes in `ink-timing/restore.json`
   /// while it plays, so that [seedNotes] can put them back after a kill.
   /// Written and removed at once (sync), also on a test's clock.
-  static void _keepSettings(Directory root) {
+  static void _keepSettings(Directory root, {EraserMode? eraserMode}) {
     final file = _restoreFile(root);
     file.parent.createSync(recursive: true);
     file.writeAsStringSync(
@@ -516,6 +595,7 @@ class InkTimingReplay {
         'lastPenFamily': stows.lastPenFamily.value.name,
         'lastHighlighterKind': stows.lastHighlighterKind.value,
         'editorFingerDrawing': stows.editorFingerDrawing.value,
+        'eraserMode': ?eraserMode?.name,
       }),
     );
   }
@@ -545,6 +625,10 @@ class InkTimingReplay {
         }
         if (kept['editorFingerDrawing'] case final bool finger) {
           stows.editorFingerDrawing.value = finger;
+        }
+        if (EraserMode.values.asNameMap()[kept['eraserMode']]
+            case final mode?) {
+          stows.eraserMode.value = mode;
         }
       }
     } on FormatException catch (e) {
@@ -599,12 +683,15 @@ class InkTimingReplay {
   }
 
   /// Records the frames of [play] as [name] and writes the result, or says
-  /// why it could not.
+  /// why it could not. [confirm] runs once the frames are in, before the
+  /// result is written: a reason it gives (the drag did not do what it
+  /// measures) is returned and nothing is written.
   Future<String?> _measure(
     String name,
     EditorState? Function() open,
-    Future<bool> Function() play,
-  ) async {
+    Future<bool> Function() play, {
+    Future<String?> Function()? confirm,
+  }) async {
     if (!await _wait(_flush) || open() == null) return 'the note closed';
     _recorder.start(name);
     InkTimingResult result;
@@ -617,6 +704,10 @@ class InkTimingReplay {
     } finally {
       result = _recorder.stop();
     }
+    if (confirm != null) {
+      final why = await confirm();
+      if (why != null) return why;
+    }
     await write(result);
     return null;
   }
@@ -628,8 +719,12 @@ class InkTimingReplay {
   Future<bool> _stroke(
     List<Offset> points,
     EditorState editor,
-    EditorState? Function() open,
-  ) async {
+    EditorState? Function() open, {
+    void Function(double ms)? moveMs,
+    void Function(double ms)? upMs,
+    VoidCallback? beforeUp,
+    VoidCallback? afterUp,
+  }) async {
     final pointer = _nextPointer++;
     var last = points.first;
     var down = false;
@@ -641,8 +736,20 @@ class InkTimingReplay {
           microseconds: (i + 1) * Duration.microsecondsPerSecond ~/ _inputHz,
         );
     _eventTime = at(points.length + 2);
-    void send(PointerEvent event) =>
-        GestureBinding.instance.handlePointerEvent(event);
+    // what the editor does with a move (or the lift) is done while the
+    // event is handled: that is the cost kept
+    void send(PointerEvent event) {
+      final costs = switch (event) {
+        PointerMoveEvent() => moveMs,
+        PointerUpEvent() => upMs,
+        _ => null,
+      };
+      if (event is PointerUpEvent) beforeUp?.call();
+      final watch = costs == null ? null : (Stopwatch()..start());
+      GestureBinding.instance.handlePointerEvent(event);
+      if (watch != null) costs!(watch.elapsedMicroseconds / 1000);
+      if (event is PointerUpEvent) afterUp?.call();
+    }
 
     send(
       PointerAddedEvent(

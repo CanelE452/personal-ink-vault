@@ -20,6 +20,7 @@ class MainActivity: FlutterActivity() {
     private var hwpEditorBridge: HwpEditorBridge? = null
     private var editorEvents: EditorEvents? = null
     private var cameraBridge: CameraBridge? = null
+    private var clipboardBridge: ClipboardBridge? = null
     private var documentChannel: MethodChannel? = null
     private var starNoteSourceBridge: DocumentSourceBridge? = null
     private var officeSourceBridge: DocumentSourceBridge? = null
@@ -57,6 +58,7 @@ class MainActivity: FlutterActivity() {
         obsidianFolderBridge = ObsidianFolderBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         plannerBridge = PlannerBridge(this, messenger)
         handwritingBridge = HandwritingBridge(messenger)
+        clipboardBridge = ClipboardBridge(this, messenger)
         val bridge = OfficeEngineBridge(this)
         officeBridge = bridge
         val hwpEditor = HwpEditorBridge(this)
@@ -212,6 +214,8 @@ class MainActivity: FlutterActivity() {
         officeSourceBridge = null
         cameraBridge?.dispose()
         cameraBridge = null
+        clipboardBridge?.dispose()
+        clipboardBridge = null
         plannerBridge = null
         handwritingBridge?.close()
         handwritingBridge = null

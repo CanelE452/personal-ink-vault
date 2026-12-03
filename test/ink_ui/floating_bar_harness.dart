@@ -8,8 +8,10 @@ import 'package:saber/components/kit/kit_tokens.dart';
 import 'package:saber/data/actions/app_action.dart';
 import 'package:saber/data/actions/app_action_ids.dart';
 import 'package:saber/data/actions/app_action_registry.dart';
+import 'package:saber/data/ink/ink_engine.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/_tool.dart';
+import 'package:saber/data/tools/shape_pen.dart';
 
 import 'pen_panel_harness.dart'
     show TestToolHost, colourString, resetPenPanelState;
@@ -44,6 +46,7 @@ class BarHost extends TestToolHost {
   var canvasTaps = 0;
   var undoRuns = 0;
   var redoRuns = 0;
+  var shapeRuns = 0;
   final actions = AppActionRegistry();
   final collapsed = ValueNotifier(false);
 
@@ -84,12 +87,25 @@ class BarHost extends TestToolHost {
     enabled: enabled,
     run: (_) => redoRuns++,
   );
+
+  /// The editor's 「도형」: takes a shape pen up.
+  AppAction shapes() => AppAction(
+    id: AppActionIds.toolShapes,
+    label: '도형',
+    icon: KitIconName.shapes,
+    run: (_) {
+      shapeRuns++;
+      selectTool(ShapePen());
+    },
+  );
 }
 
 class _HostPage extends StatefulWidget {
-  const new({super.key, required this.host});
+  const new({super.key, required this.host, required this.engine, this.counts});
 
   final BarHost host;
+  final InkEngineSupport engine;
+  final InkTargetCounts? counts;
 
   @override
   State<_HostPage> createState() => _HostPageState();
@@ -126,6 +142,8 @@ class _HostPageState extends State<_HostPage> {
               penPanelCollapsed: host.collapsed,
               growFrom: host.growFrom,
               strokeAt: host.strokeAt,
+              engine: widget.engine,
+              targetCounts: widget.counts,
             ),
           ),
         ],
@@ -169,8 +187,10 @@ void resetBarState() {
 }
 
 /// The bar over a canvas filling an 800 x 900 screen (or [screen]), the
-/// undo action on and the redo action off. Without [settle] only the first
-/// frame is drawn; [reduceMotion] is the system's 「움직임 줄이기」.
+/// undo action on, the redo action off and 「도형」 (without [shapesAction],
+/// none). Without [settle] only the first frame is drawn; [reduceMotion] is
+/// the system's 「움직임 줄이기」; [engine] is the document's ink engine and
+/// [counts] the page's things by kind (the eraser window's counts).
 Future<BarHost> pumpBar(
   WidgetTester tester,
   Tool tool, {
@@ -178,6 +198,9 @@ Future<BarHost> pumpBar(
   bool settle = true,
   bool reduceMotion = false,
   Size screen = barScreen,
+  InkEngineSupport engine = InkEngineSupport.editor,
+  bool shapesAction = true,
+  InkTargetCounts? counts,
 }) async {
   tester.view.physicalSize = screen;
   tester.view.devicePixelRatio = 1;
@@ -188,7 +211,11 @@ Future<BarHost> pumpBar(
   addTearDown(host.collapsed.dispose);
   addTearDown(host.growFrom.dispose);
   addTearDown(host.strokeAt.dispose);
-  host.actions.publish(host, [host.undo(), host.redo(enabled: false)]);
+  host.actions.publish(host, [
+    host.undo(),
+    host.redo(enabled: false),
+    if (shapesAction) host.shapes(),
+  ]);
   await tester.pumpWidget(
     MaterialApp(
       theme: ThemeData(brightness: brightness),
@@ -197,7 +224,12 @@ Future<BarHost> pumpBar(
             .copyWith(size: screen, disableAnimations: reduceMotion),
         child: child!,
       ),
-      home: _HostPage(key: ObjectKey(host), host: host),
+      home: _HostPage(
+        key: ObjectKey(host),
+        host: host,
+        engine: engine,
+        counts: counts,
+      ),
     ),
   );
   if (settle) await tester.pumpAndSettle();
@@ -281,55 +313,52 @@ const _undoAcross = {'floating-bar-undo-pill': Rect.fromLTWH(0, 0, 80, 40)};
 const _undoUpright = {'floating-bar-undo-pill': Rect.fromLTWH(0, 0, 40, 80)};
 
 /// The value sheet's boxes (task-12-values.md §7), from the bar's top left:
-/// the bar, its pills and buttons, the lines between groups, the dots. Stage
-/// 2 puts the brush after the fine pen (the preview's `#toolPill`), so every
-/// box from there on is one pen button (34) further along.
+/// the bar, its pills and buttons, the lines between groups, the dots. Task
+/// 15b puts three tool slots (pen, highlighter, shapes; preview 1-g) where
+/// the five pens were, so every box from the width on is two pen buttons
+/// (68) nearer.
 final barSheets = <String, BarSheet>{
   'pen-h': (
     size: const Size(barAcross, 40),
     boxes: {
       ..._undoAcross,
-      'floating-bar-tool-pill': _b(86, 0, 388, 40),
+      'floating-bar-tool-pill': _b(86, 0, 320, 40),
       'floating-bar-undo': _b(7, 4),
       'floating-bar-redo': _b(41, 4),
-      'floating-bar-pen-fountain': _b(93, 4),
-      'floating-bar-pen-pen': _b(127, 4),
-      'floating-bar-pen-brush': _b(161, 4),
-      'floating-bar-pen-pencil': _b(195, 4),
-      'floating-bar-pen-hlchisel': _b(229, 4),
-      'toolbar-quick-ink-widths': _b(272, 4),
-      'floating-bar-custom-colour': _b(435, 4),
+      'floating-bar-slot-pen': _b(93, 4),
+      'floating-bar-slot-highlighter': _b(127, 4),
+      'floating-bar-slot-shapes': _b(161, 4),
+      'toolbar-quick-ink-widths': _b(204, 4),
+      'floating-bar-custom-colour': _b(367, 4),
     },
-    lines: [_b(266, 9, 1, 22), _b(309, 9, 1, 22)],
+    lines: [_b(198, 9, 1, 22), _b(241, 9, 1, 22)],
     dots: [
-      for (final x in const <double>[318, 348, 378, 408]) _b(x, 9, 22, 22),
+      for (final x in const <double>[250, 280, 310, 340]) _b(x, 9, 22, 22),
     ],
   ),
   'pen-v': (
     size: const Size(40, barUpright),
     boxes: {
       ..._undoUpright,
-      'floating-bar-tool-pill': _b(0, 86, 40, 364),
+      'floating-bar-tool-pill': _b(0, 86, 40, 296),
       'floating-bar-undo': _b(4, 7),
       'floating-bar-redo': _b(4, 41),
-      'floating-bar-pen-fountain': _b(4, 93),
-      'floating-bar-pen-pen': _b(4, 127),
-      'floating-bar-pen-brush': _b(4, 161),
-      'floating-bar-pen-pencil': _b(4, 195),
-      'floating-bar-pen-hlchisel': _b(4, 229),
-      'toolbar-quick-ink-widths': _b(4, 272),
-      'floating-bar-custom-colour': _b(4, 411),
+      'floating-bar-slot-pen': _b(4, 93),
+      'floating-bar-slot-highlighter': _b(4, 127),
+      'floating-bar-slot-shapes': _b(4, 161),
+      'toolbar-quick-ink-widths': _b(4, 204),
+      'floating-bar-custom-colour': _b(4, 343),
     },
-    lines: [_b(9, 266, 22, 1), _b(9, 309, 22, 1)],
+    lines: [_b(9, 198, 22, 1), _b(9, 241, 22, 1)],
     dots: [
-      for (final y in const <double>[315, 339, 363, 387]) _b(9, y, 22, 22),
+      for (final y in const <double>[247, 271, 295, 319]) _b(9, y, 22, 22),
     ],
   ),
 };
 
 /// The pen bar's length across the top and standing at the side.
-const barAcross = 474.0;
-const barUpright = 450.0;
+const barAcross = 406.0;
+const barUpright = 382.0;
 
 /// The bar sits 10 in from the canvas area's top left, with the sizes and
 /// places of the value sheet's state [name].

@@ -266,14 +266,7 @@ void main() {
       );
     }
     // later stages: nobody offers them, so no row
-    for (final row in [
-      '쪽 즐겨찾기',
-      '쪽 복사',
-      '개요에 추가',
-      '골라서 지우기',
-      '객체 정렬',
-      '끝낸 메모도 보기',
-    ]) {
+    for (final row in ['쪽 즐겨찾기', '쪽 복사', '개요에 추가', '객체 정렬', '끝낸 메모도 보기']) {
       expect(find.text(row), findsNothing, reason: row);
     }
 
@@ -287,6 +280,16 @@ void main() {
         AppActionIds.clearPage,
         AppActionIds.moveToTrash,
       },
+      // 「골라서 지우기」 went to the eraser window (「켠 대상 지우기」):
+      // offered, it has no row here
+      extra: [
+        AppAction(
+          id: AppActionIds.selectiveErase,
+          label: '켠 대상 지우기',
+          icon: KitIconName.delItems,
+          run: (_) => ran.add(AppActionIds.selectiveErase),
+        ),
+      ],
     );
     await tester.pump();
     await tester.pump();
@@ -296,6 +299,8 @@ void main() {
     expect(find.text('탭 줄 숨기기'), findsNothing);
     expect(find.text('지우기'), findsNothing, reason: 'its two rows are gone');
     expect(find.text('쪽 비우기'), findsNothing);
+    expect(find.text('골라서 지우기'), findsNothing);
+    expect(find.text('켠 대상 지우기'), findsNothing);
   });
 
   testWidgets('rotate page row is hidden because the action does not exist', (
@@ -406,22 +411,18 @@ void main() {
     expect(find.text('지금 저장'), findsOneWidget, reason: 'still open');
   });
 
-  testWidgets('쪽 비우기 asks first, then runs clearPage', (tester) async {
+  testWidgets('쪽 비우기 runs clearPage, which asks itself', (tester) async {
     publish();
     await pumpBar(tester);
     await openMenu(tester);
     await tester.tap(find.text('쪽 비우기'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('eraser-clear-page-cancel')));
-    await tester.pumpAndSettle();
-    expect(ran, isEmpty);
-
-    await openMenu(tester);
-    await tester.tap(find.text('쪽 비우기'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('eraser-clear-page-confirm')));
-    await tester.pumpAndSettle();
+    // the menu asks nothing of its own: the action's question is the one
     expect(ran, [AppActionIds.clearPage]);
+    expect(
+      find.byKey(const ValueKey('eraser-clear-page-confirm')),
+      findsNothing,
+    );
   });
 
   testWidgets('확대 비율: the ratios, the one in use checked, and the lock', (
@@ -727,5 +728,73 @@ void main() {
     expect(find.bySemanticsLabel(label), findsOneWidget);
     // a name that fits stays as it is
     expect(find.text('북마크'), findsOneWidget);
+  });
+
+  /// 객체 정렬 as the editor publishes it (stage 2 Task 22): `checked` is
+  /// the setting when published, a run flips the setting.
+  AppAction alignObjects() => AppAction(
+    id: AppActionIds.alignObjects,
+    label: '객체 정렬',
+    icon: KitIconName.objAlign,
+    checked: stows.objectAlignment.value,
+    run: (_) {
+      ran.add(AppActionIds.alignObjects);
+      stows.objectAlignment.value = !stows.objectAlignment.value;
+    },
+  );
+
+  /// The switch of the 객체 정렬 row.
+  KitSwitch alignSwitch(WidgetTester tester) => tester.widget<KitSwitch>(
+    find.descendant(
+      of: find.byKey(const ValueKey('editor-doc-alignObjects')),
+      matching: find.byType(KitSwitch),
+    ),
+  );
+
+  testWidgets('the doc menu shows 객체 정렬 on by default', (tester) async {
+    final kept = stows.objectAlignment.value;
+    addTearDown(() => stows.objectAlignment.value = kept);
+    expect(stows.objectAlignment.defaultValue, isTrue);
+    stows.objectAlignment.value = stows.objectAlignment.defaultValue;
+    publish(extra: [alignObjects()]);
+    await pumpBar(tester);
+    await openMenu(tester);
+    // a switch, first in 정렬·설정 (12th draft ⋯ 「정렬·설정」)
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('editor-doc-alignObjects')),
+        matching: findMenuText('객체 정렬'),
+      ),
+      findsOneWidget,
+    );
+    expect(alignSwitch(tester).value, isTrue);
+    expect(
+      inOrder(tester, ['정렬·설정', '객체 정렬', '도구 막대 사용자화', '전체 설정 열기']),
+      ['정렬·설정', '객체 정렬', '도구 막대 사용자화', '전체 설정 열기'],
+    );
+  });
+
+  testWidgets('pressing 객체 정렬 turns its switch off and on in the open '
+      'window', (tester) async {
+    final kept = stows.objectAlignment.value;
+    addTearDown(() => stows.objectAlignment.value = kept);
+    stows.objectAlignment.value = true;
+    // published once: the window must not read the switch from it
+    publish(extra: [alignObjects()]);
+    await pumpBar(tester);
+    await openMenu(tester);
+    final row = find.byKey(const ValueKey('editor-doc-alignObjects'));
+
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(ran, [AppActionIds.alignObjects]);
+    expect(stows.objectAlignment.value, isFalse);
+    expect(find.text('정렬·설정'), findsOneWidget, reason: 'still open');
+    expect(alignSwitch(tester).value, isFalse);
+
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(stows.objectAlignment.value, isTrue);
+    expect(alignSwitch(tester).value, isTrue);
   });
 }

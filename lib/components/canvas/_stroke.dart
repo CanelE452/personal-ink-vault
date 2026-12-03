@@ -12,6 +12,7 @@ import 'package:saber/components/canvas/stroke_stabiliser.dart';
 import 'package:saber/components/kit/kit_pen_art.dart';
 import 'package:saber/data/extensions/list_extensions.dart';
 import 'package:saber/data/extensions/point_extensions.dart';
+import 'package:saber/data/ink/partial_erase.dart';
 import 'package:saber/data/ink/stroke_outline.dart';
 import 'package:saber/data/ink/stroke_style.dart';
 import 'package:sbn/has_size.dart';
@@ -498,8 +499,13 @@ class Stroke {
     points.add(lastPoint);
     points.add(lastPoint);
     options.isComplete = true;
-    options.start.taperEnabled = false;
-    options.end.taperEnabled = false;
+    // New end options: the stroke shares its pen's (and so the pen's other
+    // strokes'), which keep their taper.
+    options.start = options.start.copyWith(
+      taperEnabled: false,
+      customTaper: null,
+    );
+    options.end = options.end.copyWith(taperEnabled: false, customTaper: null);
   }
 
   /// Keeps only the first and the latest point while the stroke is drawn,
@@ -566,6 +572,72 @@ class Stroke {
     toolId: toolId,
     style: style,
   )..points.addAll(points);
+
+  /// A copy [scale] times as large about [anchor] (the lasso's resize
+  /// handles): its points and its width scale alike.
+  Stroke scaledCopy(double scale, Offset anchor) => Stroke(
+    color: color,
+    pressureEnabled: pressureEnabled,
+    options: options.copyWith(size: options.size * scale),
+    pageIndex: pageIndex,
+    page: page,
+    toolId: toolId,
+    style: style,
+  )..points.addAll([
+    for (final point in points)
+      PointVector(
+        anchor.dx + (point.dx - anchor.dx) * scale,
+        anchor.dy + (point.dy - anchor.dy) * scale,
+        point.pressure,
+      ),
+  ]);
+
+  /// The centre points, not to be changed: the partial eraser's bounds.
+  List<Offset> get centrePoints => points;
+
+  /// The points as a read-only copy: what 'write as text' reads.
+  List<Offset> get pointsForReading => List.unmodifiable(points);
+
+  /// The centre line the partial eraser cuts ([cutByEraser]): the points and
+  /// their pressures, null when a point has none. [highQualityPolygon] is
+  /// read first, so a finished stroke's simulated pressure is in its points.
+  ({List<Offset> points, List<double>? pressures}) get centreLine {
+    highQualityPolygon;
+    final pressures = <double>[];
+    for (final point in points) {
+      final pressure = point.pressure;
+      if (pressure == null) return (points: points, pressures: null);
+      pressures.add(pressure);
+    }
+    return (points: points, pressures: pressures);
+  }
+
+  /// A stroke like this one (colour, tool, style, settings, page) along each
+  /// of [pieces]. A cut end is not tapered; an end this stroke had keeps its
+  /// options. A cut end gets new options: this stroke's are shared with its
+  /// pen and the pen's other strokes, and are never changed here.
+  List<Stroke> piecesOf(List<InkPiece> pieces) => [
+    for (final piece in pieces)
+      Stroke(
+        color: color,
+        pressureEnabled: pressureEnabled,
+        options: options.copyWith(
+          start: piece.cutStart
+              ? options.start.copyWith(taperEnabled: false, customTaper: null)
+              : options.start,
+          end: piece.cutEnd
+              ? options.end.copyWith(taperEnabled: false, customTaper: null)
+              : options.end,
+        ),
+        pageIndex: pageIndex,
+        page: page,
+        toolId: toolId,
+        style: style,
+      )..points.addAll([
+        for (final (i, point) in piece.points.indexed)
+          PointVector(point.dx, point.dy, piece.pressures?[i]),
+      ]),
+  ];
 }
 
 enum StrokeQuality(

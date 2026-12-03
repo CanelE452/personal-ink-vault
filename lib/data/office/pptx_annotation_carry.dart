@@ -166,6 +166,9 @@ Future<({int copiedPages, int skippedPages})> carryPreviousPptxAnnotations({
               strokes: oldPage?.strokes.map((stroke) => stroke.copy()).toList(),
               images: oldPage?.images.map((image) => image.copy()).toList(),
               quill: oldPage?.quill.cloneForScreenshot(),
+              textBoxes: oldPage?.textBoxes
+                  .map((box) => box.copyWith())
+                  .toList(),
               links: [
                 for (final link in oldPage?.links ?? const <PageLink>[])
                   PageLink(
@@ -240,6 +243,7 @@ bool _hasInk(EditorPage page) =>
     page.strokes.isNotEmpty ||
     page.images.isNotEmpty ||
     page.links.isNotEmpty ||
+    page.textBoxes.isNotEmpty ||
     !page.quill.controller.document.isEmpty();
 
 Future<bool> _samePage(

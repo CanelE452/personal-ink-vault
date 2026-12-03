@@ -1,9 +1,11 @@
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/editor/editor_history.dart';
+import 'package:saber/data/editor/ink_swap.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/editor/page_link.dart';
 import 'package:saber/data/editor/page_list.dart';
+import 'package:saber/data/editor/text_box.dart';
 
 void main() {
   late List<EditorPage> pages;
@@ -180,5 +182,76 @@ void main() {
     history = EditorHistory();
     list.put(1, x);
     expect(history.holds(x), isTrue);
+  });
+
+  test('recordReplace calls onTextBoxAdded for new boxes only', () {
+    final heard = <(EditorPage, TextBox)>[];
+    list = PageList(
+      pages: () => pages,
+      history: () => history,
+      onPageAdded: added.add,
+      onTextBoxAdded: (page, box) => heard.add((page, box)),
+    );
+    final old = TextBox(id: 'box-old', rect: const Rect.fromLTWH(0, 0, 10, 0));
+    final made = TextBox(id: 'box-new', rect: const Rect.fromLTWH(0, 0, 20, 0));
+    final page = EditorPage(textBoxes: [old]);
+    pages = [page, EditorPage()];
+
+    page.textBoxes
+      ..remove(old)
+      ..add(made);
+    expect(
+      list.recordReplace([
+        (
+          page: page,
+          swap: InkSwap(
+            removedTextBoxes: [(0, old)],
+            addedTextBoxes: [(0, made)],
+          ),
+        ),
+      ]),
+      isTrue,
+    );
+    expect(heard, hasLength(1));
+    expect(heard.single.$1, same(page));
+    expect(heard.single.$2, same(made));
+
+    // undo and redo put the same boxes back: they are heard already
+    final swaps = history.undo().swaps!;
+    list.undoSwaps(swaps);
+    expect(page.textBoxes.single, same(old));
+    list.redoSwaps(swaps);
+    expect(page.textBoxes.single, same(made));
+    expect(heard, hasLength(1));
+  });
+
+  test('recordReplace does not call onTextBoxAdded for a box only moved', () {
+    final heard = <TextBox>[];
+    list = PageList(
+      pages: () => pages,
+      history: () => history,
+      onPageAdded: added.add,
+      onTextBoxAdded: (_, box) => heard.add(box),
+    );
+    final a = TextBox(id: 'box-a', rect: const Rect.fromLTWH(0, 0, 10, 0));
+    final b = TextBox(id: 'box-b', rect: const Rect.fromLTWH(0, 0, 20, 0));
+    final page = EditorPage(textBoxes: [a, b]);
+    pages = [page, EditorPage()];
+
+    // a brought in front of b (the lasso's bring to front): the same box
+    // out at its old place and in at its new one, already heard
+    page.textBoxes
+      ..remove(a)
+      ..add(a);
+    expect(
+      list.recordReplace([
+        (
+          page: page,
+          swap: InkSwap(removedTextBoxes: [(0, a)], addedTextBoxes: [(1, a)]),
+        ),
+      ]),
+      isTrue,
+    );
+    expect(heard, isEmpty);
   });
 }

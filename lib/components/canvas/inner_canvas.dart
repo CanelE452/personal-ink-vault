@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:defer_pointer/defer_pointer.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:one_dollar_unistroke_recognizer/one_dollar_unistroke_recognizer.dart';
 import 'package:saber/components/canvas/_canvas_background_painter.dart';
@@ -10,7 +11,11 @@ import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/canvas_image.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/page_ink_cache.dart';
+import 'package:saber/components/canvas/text_box_picture.dart';
+import 'package:saber/components/kit/kit_tokens.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
+import 'package:saber/data/editor/page.dart';
+import 'package:saber/data/editor/text_box.dart';
 import 'package:saber/data/extensions/color_extensions.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/select.dart';
@@ -39,6 +44,8 @@ class InnerCanvas extends StatefulWidget {
     required this.currentScale,
     this.linkLayer,
     this.cacheInk = false,
+    this.previewOnly = false,
+    this.onTextTap,
   });
 
   final int pageIndex;
@@ -72,6 +79,14 @@ class InnerCanvas extends StatefulWidget {
   /// ([PageInkCache]). Only the editor's pages do: a preview or an export
   /// draws the paths, at its own scale.
   final bool cacheInk;
+
+  /// A picture of the page (a thumbnail, an export): its text boxes are drawn
+  /// as pictures of their text, with no focus, editor or controller.
+  final bool previewOnly;
+
+  /// With the text tool, a tap on the page where no line of the page text
+  /// is: the point on the page. Only the editor gives one.
+  final ValueChanged<Offset>? onTextTap;
 
   static const defaultBackgroundColor = Color(0xFFFCFCFC);
 
@@ -140,21 +155,73 @@ class _InnerCanvasState extends State<InnerCanvas> {
       inkCache.scheduleCheck();
     }
 
+    final textStyles = SaberQuillStyles.get(
+      invert: invert,
+      secondary: colorScheme.secondary,
+      lineHeight: widget.coreInfo.lineHeight,
+    );
+    final canType =
+        !widget.coreInfo.readOnly && !widget.inkLocked && widget.textEditing;
+    // what a resize handle of the lasso drags: its layer draws it
+    final lifted = (widget.currentSelection?.lifted ?? false)
+        ? widget.currentSelection
+        : null;
+
+    /// [box] at its place: the editor's own text, or a picture of it.
+    Widget textBox(TextBox box) => Positioned(
+      key: ObjectKey(box),
+      left: box.rect.left,
+      top: box.rect.top,
+      width: box.rect.width,
+      height: box.fixedHeight ? box.rect.height : null,
+      child: Opacity(
+        opacity: (lifted?.textBoxes.contains(box) ?? false) ? 0 : 1,
+        child: widget.previewOnly
+            ? TextBoxPicture(
+                document: box.quill.controller.document,
+                styles: textStyles,
+                padding: KitTokens.textBoxPadding,
+                highlight: invert ? InnerCanvas.invertedHighlight : null,
+              )
+            : _DrawnHeight(
+                box: box,
+                child: IgnorePointer(
+                  ignoring: !canType,
+                  child: QuillEditor(
+                    controller: box.quill.controller,
+                    config: QuillEditorConfig(
+                      customStyles: textStyles,
+                      customStyleBuilder: invert
+                          ? InnerCanvas.invertedHighlight
+                          : null,
+                      scrollable: false,
+                      autoFocus: false,
+                      expands: box.fixedHeight,
+                      showCursor: true,
+                      keyboardAppearance: invert ? .dark : .light,
+                      padding: KitTokens.textBoxPadding,
+                      showCodeBlockLineNumbers: false,
+                    ),
+                    scrollController: _scrollController,
+                    focusNode: box.quill.focusNode,
+                  ),
+                ),
+              ),
+      ),
+    );
+
     final quillEditor = widget.coreInfo.pages.isNotEmpty
         ? QuillEditor(
             controller:
                 widget.coreInfo.pages[widget.pageIndex].quill.controller,
             config: QuillEditorConfig(
-              customStyles: SaberQuillStyles.get(
-                invert: invert,
-                secondary: colorScheme.secondary,
-                lineHeight: widget.coreInfo.lineHeight,
-              ),
+              customStyles: textStyles,
               customStyleBuilder: invert ? InnerCanvas.invertedHighlight : null,
               scrollable: false,
               autoFocus: false,
               expands: true,
-              placeholder: widget.textEditing
+              // where a tap makes a box, no prompt to write on the page
+              placeholder: widget.textEditing && widget.onTextTap == null
                   ? t.editor.quill.typeSomething
                   : null,
               showCursor: true,
@@ -233,19 +300,30 @@ class _InnerCanvasState extends State<InnerCanvas> {
                     isBackground: true,
                     readOnly: true,
                   ),
+                // the text tool's tap where the page text has no line
+                if (canType && widget.onTextTap != null)
+                  Positioned.fill(
+                    child: GestureDetector(
+                      behavior: .opaque,
+                      onTapUp: (details) =>
+                          widget.onTextTap!(details.localPosition),
+                    ),
+                  ),
                 Positioned(
                   top: 0,
                   left: 0,
                   width: widget.width,
                   height: widget.height,
                   child: IgnorePointer(
-                    ignoring:
-                        widget.coreInfo.readOnly ||
-                        widget.inkLocked ||
-                        !widget.textEditing,
-                    child: quillEditor,
+                    ignoring: !canType,
+                    child: _PageTextLines(
+                      page: page,
+                      linesOnly: widget.onTextTap != null,
+                      child: quillEditor,
+                    ),
                   ),
                 ),
+                for (final box in page.textBoxes) textBox(box),
                 for (int i = 0; i < page.images.length; i++)
                   CanvasImage(
                     filePath: widget.coreInfo.filePath,
@@ -261,6 +339,8 @@ class _InnerCanvasState extends State<InnerCanvas> {
                           page.images[i],
                         ) ??
                         false,
+                    hidden:
+                        lifted?.images.contains(page.images[i]) ?? false,
                   ),
                 if (widget.linkLayer case final linkLayer?)
                   Positioned.fill(child: linkLayer),
@@ -270,5 +350,96 @@ class _InnerCanvasState extends State<InnerCanvas> {
         ),
       ),
     );
+  }
+}
+
+/// A text box that grows with its text: the height it is drawn at becomes
+/// its rect's, which is neither recorded nor saved.
+class _DrawnHeight extends SingleChildRenderObjectWidget {
+  const new({required this.box, super.child});
+
+  final TextBox box;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderDrawnHeight(box);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderDrawnHeight render) =>
+      render.box = box;
+}
+
+class _RenderDrawnHeight extends RenderProxyBox {
+  new(this.box);
+
+  TextBox box;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final rect = box.rect;
+    if (box.fixedHeight || rect.height == size.height) return;
+    box.rect = Rect.fromLTWH(rect.left, rect.top, rect.width, size.height);
+  }
+}
+
+/// The page text layer, taking a touch only on its lines when [linesOnly]
+/// (the text tool's tap elsewhere makes a text box), and none while it has
+/// no text.
+class _PageTextLines extends SingleChildRenderObjectWidget {
+  const new({required this.page, required this.linesOnly, super.child});
+
+  final EditorPage page;
+  final bool linesOnly;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderPageTextLines(page, linesOnly);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderPageTextLines render) =>
+      render
+        ..page = page
+        ..linesOnly = linesOnly;
+}
+
+class _RenderPageTextLines extends RenderProxyBox {
+  new(this.page, this.linesOnly);
+
+  EditorPage page;
+  bool linesOnly;
+
+  // The Quill render box under this, found once.
+  RenderEditor? _editor;
+
+  RenderEditor? get _text {
+    if (_editor?.attached ?? false) return _editor;
+    _editor = null;
+    void visit(RenderObject object) {
+      if (_editor != null) return;
+      if (object is RenderEditor) {
+        _editor = object;
+        return;
+      }
+      object.visitChildren(visit);
+    }
+
+    visitChildren(visit);
+    return _editor;
+  }
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (!linesOnly) return super.hitTest(result, position: position);
+    final text = _text;
+    if (text == null || !page.hasPageText) return false;
+    final at = text.globalToLocal(localToGlobal(position));
+    var onLine = false;
+    text.visitChildren((line) {
+      if (onLine || line is! RenderBox) return;
+      final offset = (line.parentData! as BoxParentData).offset;
+      onLine = (offset & line.size).contains(at);
+    });
+    return onLine && super.hitTest(result, position: position);
   }
 }

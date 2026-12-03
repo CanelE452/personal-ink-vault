@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:saber/components/ink_ui/kit_zoom_badge.dart';
-import 'package:saber/components/ink_ui/tool_panels/kit_eraser_panel.dart';
 import 'package:saber/components/kit/kit_icon.dart';
 import 'package:saber/components/kit/kit_menu.dart';
 import 'package:saber/data/actions/app_action_ids.dart';
@@ -112,7 +111,6 @@ const _changesNote = {
   AppActionIds.pageDuplicate,
   AppActionIds.pageRotate,
   AppActionIds.templateChange,
-  AppActionIds.selectiveErase,
   AppActionIds.clearPage,
   AppActionIds.moveToTrash,
   AppActionIds.pdfRemake,
@@ -131,8 +129,8 @@ const _changesNote = {
 /// A row shows only when [actions] has its action, a group only with a row
 /// left, and a row is dimmed while its action is off, or while 「읽기 전용」
 /// is on when it changes the note. A row closes the menu (and its submenu)
-/// and then runs its action on [context], the ⋯ button's. 「쪽 비우기」
-/// asks first. 「확대 비율」 shows with [zoom] only.
+/// and then runs its action on [context], the ⋯ button's (`clearPage` asks
+/// its own question). 「확대 비율」 shows with [zoom] only.
 KitMenu buildDocMenu({
   required BuildContext context,
   required String title,
@@ -311,20 +309,13 @@ KitMenu buildDocMenu({
       KitMenuGroup(
         title: '지우기',
         rows: [
-          ?row(
-            AppActionIds.selectiveErase,
-            label: '골라서 지우기',
-            icon: KitIconName.delItems,
-          ),
+          // 「골라서 지우기」 is the eraser window's 「켠 대상 지우기」 now
+          // (12th draft 1-f)
           ?row(
             AppActionIds.clearPage,
             label: '쪽 비우기',
             icon: KitIconName.delPage,
             danger: true,
-            onTap: () => closeThen(() async {
-              if (!await confirmClearPage(context) || !context.mounted) return;
-              actions.run(AppActionIds.clearPage, context);
-            }),
           ),
           ?row(
             AppActionIds.moveToTrash,
@@ -337,11 +328,16 @@ KitMenu buildDocMenu({
       KitMenuGroup(
         title: '정렬·설정',
         rows: [
-          ?row(
-            AppActionIds.alignObjects,
-            label: '객체 정렬',
-            icon: KitIconName.objAlign,
-          ),
+          // a switch that leaves the window open; it shows the setting the
+          // action flips (the action's `checked` is from before the tap)
+          if (actions.has(AppActionIds.alignObjects))
+            KitMenuRow.toggle(
+              key: const ValueKey('editor-doc-alignObjects'),
+              icon: KitIconName.objAlign,
+              label: '객체 정렬',
+              value: stows.objectAlignment.value,
+              onChanged: (_) => actions.run(AppActionIds.alignObjects, context),
+            ),
           ?row(
             AppActionIds.showDoneMemos,
             label: '끝낸 메모도 보기',

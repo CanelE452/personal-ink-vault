@@ -136,3 +136,72 @@ Future<void> writeTimingResult(
   await File('${folder.path}/${result.name}.json').writeAsString(json);
   debugPrint('PIV_TIMING $json');
 }
+
+/// What one kind of step cost (tablet measurement 3): the time of each of
+/// [count] steps in ms, as the 50th and 95th percentile and the slowest.
+/// [picked] is how many strokes a lasso held, [skipped] why a step was not
+/// measured (then [count] is 0).
+typedef InkStepResult = ({
+  String name,
+  int count,
+  double p50,
+  double p95,
+  double max,
+  int? picked,
+  String? skipped,
+});
+
+/// Keeps the time each step took in ms ([add]) and gives [result]. One that is not [enabled] times and keeps nothing.
+class StepTimer {
+  new({this.enabled = inkTimingOn});
+
+  final bool enabled;
+  final _ms = <double>[];
+
+  void add(double ms) {
+    if (enabled) _ms.add(ms);
+  }
+
+  /// What the steps kept so far cost.
+  InkStepResult result(String name, {int? picked, String? skipped}) {
+    final sorted = [..._ms]..sort();
+    return (
+      name: name,
+      count: sorted.length,
+      p50: FrameTimingRecorder._percentile(sorted, 0.5),
+      p95: FrameTimingRecorder._percentile(sorted, 0.95),
+      max: sorted.isEmpty ? 0 : sorted.last,
+      picked: picked,
+      skipped: skipped,
+    );
+  }
+}
+
+/// Writes [result] to `ink-timing/<name>.json` as [writeTimingResult] does
+/// and logs `PIV_TIMING <json>`.
+Future<void> writeStepResult(
+  InkStepResult result, {
+  Directory? directory,
+}) async {
+  final json = jsonEncode({
+    'name': result.name,
+    'count': result.count,
+    'p50': result.p50,
+    'p95': result.p95,
+    'max': result.max,
+    'picked': ?result.picked,
+    'skipped': ?result.skipped,
+  });
+  final root = directory ?? await getApplicationSupportDirectory();
+  final folder = Directory('${root.path}/ink-timing');
+  await folder.create(recursive: true);
+  await File('${folder.path}/${result.name}.json').writeAsString(json);
+  debugPrint('PIV_TIMING $json');
+}
+
+/// How long the user waits after a hand lifts: the [handlerMs] the lift
+/// took and the build and raster of the first frame after it ([frame], one
+/// recording that began as the hand lifted). Null when that frame never
+/// came, so the run does not count.
+double? liftDelayMs(double handlerMs, InkTimingResult frame) =>
+    frame.frames == 0 ? null : handlerMs + frame.buildP95 + frame.rasterP95;

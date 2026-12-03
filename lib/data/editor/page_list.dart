@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:saber/data/editor/editor_history.dart';
 import 'package:saber/data/editor/ink_swap.dart';
 import 'package:saber/data/editor/page.dart';
+import 'package:saber/data/editor/text_box.dart';
 
 /// The pages of one note as a list the editor and the ink input both
 /// change: making pages up to a place, tidying empty ones off the end,
@@ -13,6 +14,7 @@ class PageList {
     required this.history,
     required this.onPageAdded,
     this.onEndTidied,
+    this.onTextBoxAdded,
   });
 
   /// Read at every use: the editor swaps its note's page list on load.
@@ -26,6 +28,11 @@ class PageList {
 
   /// Called once when [tidyEnd] took pages off.
   final VoidCallback? onEndTidied;
+
+  /// Called for each text box a change [recordReplace] records put on a
+  /// page: the one place a box new to its page is heard. Undo and redo put
+  /// the same boxes back, so they do not call it.
+  final void Function(EditorPage page, TextBox box)? onTextBoxAdded;
 
   /// Adds blank pages until there is a page after [pageIndex]. Nothing is
   /// added when there already is one, whatever the last page holds.
@@ -86,6 +93,14 @@ class PageList {
         if (!swap.swap.isEmpty) swap,
     ];
     if (kept.isEmpty) return false;
+    for (final (:page, :swap) in kept) {
+      // a box taken out and put in again (맨 앞으로) only moved
+      final moved = Set<TextBox>.identity()
+        ..addAll([for (final (_, box) in swap.removedTextBoxes) box]);
+      for (final (_, box) in swap.addedTextBoxes) {
+        if (!moved.contains(box)) onTextBoxAdded?.call(page, box);
+      }
+    }
     recordThenTidy(
       EditorHistoryItem(
         type: .replace,

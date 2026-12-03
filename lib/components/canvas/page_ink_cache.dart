@@ -48,7 +48,7 @@ class _Layer {
 /// zoom changes, the pictures of the last zoom are stretched; they are made
 /// again once a frame is drawn at the same zoom as the one before. Above
 /// [maxPixels] in all the page's pictures or [maxSide] on one side of one,
-/// or while lassoed strokes show, the painter draws the paths.
+/// or while lassoed strokes show or the eraser is cutting strokes, the painter draws the paths.
 class PageInkCache extends ChangeNotifier {
   new({required this.viewScale});
 
@@ -109,7 +109,7 @@ class PageInkCache extends ChangeNotifier {
     StrokeInk ink,
   ) {
     final pixelScale = viewScale() * devicePixelRatio;
-    if ((ink.selection?.strokes.isNotEmpty ?? false) || pixelScale <= 0) {
+    if ((ink.selection?.strokes.isNotEmpty ?? false) || ink.page.inkChanging || pixelScale <= 0) {
       // the lassoed strokes are tinted, and move at each frame
       return _paths();
     }

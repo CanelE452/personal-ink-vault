@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:bson/bson.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart'
     show Document, QuillController;
@@ -15,6 +16,7 @@ import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/editor/page_clipboard.dart';
+import 'package:saber/data/editor/text_box.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/vault/infinite_document.dart';
 import 'package:saber/data/vault/note_page_marks.dart';
@@ -40,6 +42,11 @@ const legacyNoteNames = [
   'lasso_duplicated',
   'forty_colours',
 ];
+
+/// Version 21 notes of stage-2 values, made with the stage-2 code by
+/// `PIV_MAKE_STAGE2=1 flutter test test/ink/legacy_notes_test.dart` into
+/// `test/ink/legacy/` (not [legacyNoteNames]: those are build 234's).
+const stage2NoteNames = ['page_text_and_box'];
 
 /// Names whose saved bytes are only compared with the `.saved.sbn2` (opening
 /// sorts their strokes, which changes the order the file had).
@@ -695,4 +702,78 @@ Future<void> writeLegacyNotes(Directory out) async {
   await File(
     '${out.path}/infinite_v1.json',
   ).writeAsBytes(_json(infinite.toJson()), flush: true);
+}
+
+/// Makes the [stage2NoteNames] notes in [out] with today's code. Their text
+/// boxes are checked against a list written here by hand before anything is
+/// written, so the stored form does not rest on [TextBox.toJson] alone.
+Future<void> writeStage2Notes(Directory out) async {
+  await out.create(recursive: true);
+  const note = 21;
+  QuillStruct quill(String text) => QuillStruct(
+    controller: QuillController(
+      document: Document.fromJson([
+        {'insert': text},
+      ]),
+      selection: const TextSelection.collapsed(offset: 0),
+    ),
+    focusNode: FocusNode(debugLabel: 'Stage-2 quill'),
+  );
+  final autoId = _pageId(note, 8);
+  final fixedId = _pageId(note, 9);
+
+  // the page text of page_text, and two boxes over it: one that grows with
+  // its text (no h) and one of a fixed height
+  final page = _sevenStrokePage(note);
+  final withBoxes = EditorPage(
+    pageId: page.pageId,
+    size: legacyPageSize,
+    strokes: page.strokes,
+    quill: quill('Legacy note text\nSecond line of the same note\n'),
+    textBoxes: [
+      TextBox(
+        id: autoId,
+        rect: const Rect.fromLTWH(60, 420, 300, 0),
+        quill: quill('A box over the page text\n'),
+      ),
+      TextBox(
+        id: fixedId,
+        rect: const Rect.fromLTWH(320, 600, 220, 120),
+        fixedHeight: true,
+        quill: quill('A box of fixed height\nTwo lines\n'),
+      ),
+    ],
+  );
+  final core = _noteOf('page_text_and_box', note, [withBoxes]);
+  final expected = [
+    {
+      'id': autoId,
+      'x': 60.0,
+      'y': 420.0,
+      'w': 300.0,
+      'q': [
+        {'insert': 'A box over the page text\n'},
+      ],
+    },
+    {
+      'id': fixedId,
+      'x': 320.0,
+      'y': 600.0,
+      'w': 220.0,
+      'h': 120.0,
+      'q': [
+        {'insert': 'A box of fixed height\nTwo lines\n'},
+      ],
+    },
+  ];
+  final (bson, _) = core.saveToBinary(currentPageIndex: null);
+  final stored = BsonCodec.deserialize(BsonBinary.from(bson));
+  final boxes = ((stored['z'] as List).first as Map)['tb'];
+  // the JSON text tells 60.0 from 60 and keeps the keys' order
+  if (stored['v'] != 21 || jsonEncode(boxes) != jsonEncode(expected)) {
+    throw StateError('page_text_and_box: stored $boxes, expected $expected');
+  }
+  await _writeNote(out, 'page_text_and_box', core);
+  await _writeSaved(out, 'page_text_and_box', bson);
+  core.dispose();
 }

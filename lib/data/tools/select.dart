@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
+import 'package:saber/data/editor/text_box.dart';
+import 'package:saber/data/ink/ink_hit_test.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/_tool.dart';
 import 'package:saber/data/tools/eraser_targets.dart';
@@ -12,7 +14,7 @@ class Select extends Tool {
   static final _currentSelect = Select._();
   static Select get currentSelect => _currentSelect;
 
-  /// The minimum ratio of points inside a stroke or image
+  /// The minimum ratio of points inside a stroke, image or text box
   /// for it to be selected.
   static const minPercentInside = 0.7;
 
@@ -60,6 +62,7 @@ class Select extends Tool {
       pageIndex: pageIndex,
       strokes: [],
       images: [],
+      textBoxes: [],
       path: Path(),
     );
     _start = position;
@@ -75,11 +78,16 @@ class Select extends Tool {
     }
   }
 
-  /// Adds the indices of any [strokes] that are inside the selection area
-  /// to [selectResult.indices]. The lasso window decides which kinds count:
-  /// handwriting (pens and pencil), highlighter and shapes each have their
-  /// own switch.
-  void onDragEnd(List<Stroke> strokes, List<EditorImage> images) {
+  /// Adds the [strokes], [images] and [textBoxes] that are inside the
+  /// selection area to [selectResult]. The lasso window decides which kinds
+  /// count: handwriting (pens and pencil), highlighter, shapes, images and
+  /// text boxes each have their own switch. Images and text boxes are
+  /// judged by their rectangles ([rectPercentInside]).
+  void onDragEnd(
+    List<Stroke> strokes,
+    List<EditorImage> images,
+    List<TextBox> textBoxes,
+  ) {
     selectResult.path.close();
     doneSelecting = true;
     final ink = stows.selectInk.value;
@@ -92,9 +100,11 @@ class Select extends Tool {
         StrokeKind.highlighter => highlighter,
         StrokeKind.shape => shapes,
         StrokeKind.pen || StrokeKind.pencil => ink,
+        // not the kind of any stroke
+        StrokeKind.image || StrokeKind.textBox => false,
       };
       if (!picks) continue;
-      final percentInside = polygonPercentInside(
+      final percentInside = fractionInside(
         selectResult.path,
         stroke.lowQualityPolygon,
       );
@@ -103,12 +113,25 @@ class Select extends Tool {
       }
     }
 
-    if (!stows.selectImages.value) return;
-    for (int i = 0; i < images.length; i++) {
-      final image = images[i];
-      final percentInside = rectPercentInside(selectResult.path, image.dstRect);
-      if (percentInside >= minPercentInside) {
-        selectResult.images.add(image);
+    if (stows.selectImages.value) {
+      for (int i = 0; i < images.length; i++) {
+        final image = images[i];
+        final percentInside = rectPercentInside(
+          selectResult.path,
+          image.dstRect,
+        );
+        if (percentInside >= minPercentInside) {
+          selectResult.images.add(image);
+        }
+      }
+    }
+
+    if (stows.selectTextBoxes.value) {
+      for (final box in textBoxes) {
+        if (rectPercentInside(selectResult.path, box.rect) >=
+            minPercentInside) {
+          selectResult.textBoxes.add(box);
+        }
       }
     }
   }
@@ -132,45 +155,55 @@ class Select extends Tool {
     // times 1.25 because the grid is not very accurate
     return pointsInside / (gridSize * gridSize) * 1.25;
   }
-
-  static double polygonPercentInside(Path selection, List<Offset> polygon) {
-    int pointsInside = 0;
-    for (final point in polygon) {
-      if (selection.contains(point)) {
-        pointsInside++;
-      }
-    }
-    return pointsInside / polygon.length;
-  }
 }
 
 class SelectResult {
   int pageIndex;
   final List<Stroke> strokes;
   final List<EditorImage> images;
+  final List<TextBox> textBoxes;
   Path path;
+
+  /// Its resize handles show (lasso ⋯ 「크기 바꾸기」): the page draws
+  /// only their frame, not the loop.
+  var framed = false;
+
+  /// A resize handle is being dragged: the page leaves these out, and
+  /// the handles' layer draws them at the scale the handle has.
+  var lifted = false;
+
+  /// What the lasso holds is being moved: the page leaves out the loop,
+  /// and the editor draws one dashed frame round them instead.
+  var moving = false;
+
+  /// The page draws the loop: not while the resize handles show
+  /// ([framed]) nor while a move goes on ([moving]).
+  bool get showsLoop => !framed && !moving;
 
   new({
     required this.pageIndex,
     required this.strokes,
     required this.images,
+    this.textBoxes = const [],
     required this.path,
   });
 
   bool get isEmpty {
-    return strokes.isEmpty && images.isEmpty;
+    return strokes.isEmpty && images.isEmpty && textBoxes.isEmpty;
   }
 
   SelectResult copyWith({
     int? pageIndex,
     List<Stroke>? strokes,
     List<EditorImage>? images,
+    List<TextBox>? textBoxes,
     Path? path,
   }) {
     return SelectResult(
       pageIndex: pageIndex ?? this.pageIndex,
       strokes: strokes ?? this.strokes,
       images: images ?? this.images,
+      textBoxes: textBoxes ?? this.textBoxes,
       path: path ?? this.path,
     );
   }

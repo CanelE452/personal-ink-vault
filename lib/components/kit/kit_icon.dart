@@ -34,6 +34,17 @@ String kitWidthDrawing(int level) {
   );
 }
 
+/// The floating bar's pen slot with the calligraphy pen: the fountain pen
+/// icon ([selected], its chosen drawing) with a flat nib for its pointed one
+/// (preview 1-g `fountain_calli`, line 5626).
+String kitCalligraphyDrawing({required bool selected}) =>
+    (selected ? KitIconName.fountain.selectedSvg : KitIconName.fountain.svg)
+        .replaceAll(
+          'M7.8 8.2h8.4c.7 4.2-.4 8.2-4.2 14.4-3.8-6.2-4.9-10.2-4.2-14.4z',
+          'M7.8 8.2h8.4c.6 3.8-.2 7.6-2.2 12.6h-4c-2-5-2.8-8.8-2.2-12.6z',
+        )
+        .replaceAll('M12 22.6v-7', 'M12 20.8v-5.2');
+
 /// Draws one icon of our set. Colour comes from [color] or the ambient
 /// [IconTheme]. [selected] adds the accent fills (the chosen state).
 class KitIcon extends StatelessWidget {

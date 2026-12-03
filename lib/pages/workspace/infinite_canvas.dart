@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/gestures.dart';
@@ -14,26 +15,44 @@ import 'package:saber/components/ink_ui/host_focus.dart';
 import 'package:saber/components/ink_ui/hover_badge.dart';
 import 'package:saber/components/ink_ui/kit_mode_pill.dart';
 import 'package:saber/components/ink_ui/kit_zoom_badge.dart';
+import 'package:saber/components/ink_ui/selection_bars/kit_capture_window.dart';
+import 'package:saber/components/ink_ui/selection_bars/kit_lasso_bar.dart';
+import 'package:saber/components/ink_ui/selection_bars/kit_resize_handles.dart';
+import 'package:saber/components/ink_ui/selection_bars/selection_frame_parts.dart';
 import 'package:saber/components/kit/kit_icon.dart';
 import 'package:saber/components/kit/kit_pen_art.dart';
+import 'package:saber/components/kit/kit_tokens.dart';
+import 'package:saber/components/kit/kit_undo_notice.dart';
+import 'package:saber/components/user_error_text.dart';
 import 'package:saber/data/actions/app_action.dart';
 import 'package:saber/data/actions/app_action_ids.dart';
 import 'package:saber/data/actions/app_action_registry.dart';
 import 'package:saber/data/actions/shortcut_keys.dart';
+import 'package:saber/data/audio/records_here.dart';
+import 'package:saber/data/editor/picture_saver.dart';
+import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/ink/hold_to_line.dart';
+import 'package:saber/data/ink/ink_clipboard.dart';
 import 'package:saber/data/ink/ink_engine.dart';
+import 'package:saber/data/ink/ink_fragment.dart';
 import 'package:saber/data/ink/ink_input_policy.dart';
 import 'package:saber/data/ink/ink_tool_state.dart';
+import 'package:saber/data/ink/partial_erase.dart';
+import 'package:saber/data/ink/stack_rule.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/_tool.dart';
 import 'package:saber/data/tools/eraser.dart';
 import 'package:saber/data/tools/eraser_targets.dart';
 import 'package:saber/data/tools/highlighter.dart';
 import 'package:saber/data/tools/pen.dart';
+import 'package:saber/data/user_error.dart';
 import 'package:saber/data/vault/infinite_document.dart';
-import 'package:saber/pages/editor/editor_audio_host.dart';
+import 'package:saber/pages/workspace/infinite_clipboard.dart';
+import 'package:saber/pages/workspace/infinite_painters.dart';
 import 'package:sbn/tool_id.dart';
 
 part 'infinite_ink_adapter.dart';
+part 'infinite_lasso.dart';
 
 enum _Tool { pen, highlighter, eraser, lasso, pan }
 
@@ -50,6 +69,10 @@ class InfiniteCanvas extends StatefulWidget {
   /// note (format 2): the editor's toolbar there has a record button on
   /// Android and the 「노트 창」 button, which the bar makes room for.
   final bool vaultKeepsAttachments;
+
+  /// The note's name: 화면 캡처 names its pictures after it (none: 「무한
+  /// 노트」).
+  final String? title;
   const new({
     super.key,
     required this.initialDocument,
@@ -60,6 +83,7 @@ class InfiniteCanvas extends StatefulWidget {
     this.onBusyChanged,
     this.autosaveDelay = const Duration(milliseconds: 700),
     this.vaultKeepsAttachments = false,
+    this.title,
   });
   @override
   State<InfiniteCanvas> createState() => InfiniteCanvasState();
@@ -71,8 +95,6 @@ class InfiniteCanvas extends StatefulWidget {
 /// eraser ([_InkAdapter]), the pen tip badge, the mode pill and the zoom
 /// badge over the page.
 class InfiniteCanvasState extends State<InfiniteCanvas> {
-  static const _teal = Color(0xff237d82);
-
   /// The pen widths, the floating bar's three among them; the highlighter's
   /// are [_highlighterScale] times as wide.
   static const _quickWidths = [1.0, 2.5, 5.0];
@@ -114,6 +136,24 @@ class InfiniteCanvasState extends State<InfiniteCanvas> {
   late final ValueNotifier<int> _color;
   final _width = ValueNotifier(2.5);
   var _activeWidth = 2.5;
+
+  /// The pen of the stroke being drawn and its opacity and line, taken as
+  /// it starts (stage 2 Task 27); null for the other tools.
+  InfiniteInkTool? _activeInk;
+  var _activeStyle = const StrokeStyle();
+
+  /// 「멈추면 직선」 of the stroke being drawn, and the wait for the pen to
+  /// stay still.
+  HoldToLine? _hold;
+  Timer? _holdTimer;
+
+  /// The partial eraser: whether it is going, where it was at the last
+  /// event, and the document as it has cut it (null until it cuts). Lifted,
+  /// that document is one step back ([_commit]).
+  var _cutting = false;
+  Offset? _cutFrom;
+  InfiniteDocument? _cutDocument;
+  final _strokeInk = InfiniteInk();
   int? _activePointer;
   int? _panPointer;
   var _stylusDown = false;
@@ -135,6 +175,11 @@ class InfiniteCanvasState extends State<InfiniteCanvas> {
 
   final _actions = AppActionRegistry();
   late final _ink = _InkAdapter(this);
+  late final _lassoActions = _InfiniteLasso(this);
+
+  /// 화면 캡처's 저장: the device's photo library (a computer asks where).
+  @visibleForTesting
+  PictureSaver savePicture = savePictureToGallery;
   final _floatingBarOpen = ValueNotifier(true);
   final _floatingBarFrom = ValueNotifier<double?>(null);
   final _hoverBadge = HoverBadgeController();
@@ -215,6 +260,7 @@ class InfiniteCanvasState extends State<InfiniteCanvas> {
       (redo ? _undo : _redo).add(_document);
       _document = source.removeLast();
       _selected.clear();
+      _lassoActions.letGo();
       _generation++;
       _notifyState();
       _scheduleSave();
@@ -327,7 +373,7 @@ class InfiniteCanvasState extends State<InfiniteCanvas> {
     if (event.kind == PointerDeviceKind.touch && route != InkRoute.draw) {
       if (_activePointer != null &&
           _contacts[_activePointer]?.kind == PointerDeviceKind.touch)
-        _finish(cancel: true);
+        setState(() => _finish(cancel: true));
       if (route == InkRoute.ignore) {
         _touchStartViewport = null;
       } else {
@@ -369,13 +415,27 @@ class InfiniteCanvasState extends State<InfiniteCanvas> {
           _selectionStart = world;
         } else {
           _selected.clear();
+          _lassoActions.letGo();
           _lasso.add(world);
         }
       } else if (_activeTool == _Tool.eraser) {
-        _eraseAt(world);
+        _cutting = stows.eraserMode.value == EraserMode.partial;
+        if (_cutting) {
+          _cutAt(world);
+        } else {
+          _eraseAt(world);
+        }
       } else {
         _selected.clear();
+        final hand = activeTool == _Tool.highlighter
+            ? _ink.highlighter
+            : _ink.pen;
+        _activeInk = hand.inkTool;
+        _activeStyle = hand.style;
         _points.add(_point(event));
+        // 8 px on the screen, in the note's units
+        _hold = HoldToLine(slop: holdToLineSlop / _viewport.scale)
+          ..start(world);
       }
       _notifyState();
     });
@@ -422,9 +482,20 @@ class InfiniteCanvasState extends State<InfiniteCanvas> {
           else
             _lasso.add(world);
         } else if (_activeTool == _Tool.eraser) {
-          _eraseAt(world);
+          if (_cutting) {
+            _cutAt(world);
+          } else {
+            _eraseAt(world);
+          }
         } else {
           _points.add(_point(event));
+          if (_hold case final hold?) {
+            if (hold.isLine) {
+              _straighten();
+            } else if (hold.moved(world)) {
+              _waitForHold();
+            }
+          }
         }
       });
       return;
@@ -492,7 +563,9 @@ class InfiniteCanvasState extends State<InfiniteCanvas> {
           }
         }
       } else if (_activeTool == _Tool.eraser) {
-        if (_erased.isNotEmpty)
+        if (_cutDocument case final cut?)
+          _commit(cut);
+        else if (_erased.isNotEmpty)
           _commit(
             InfiniteDocument(
               strokes: _document.strokes
@@ -510,12 +583,11 @@ class InfiniteCanvasState extends State<InfiniteCanvas> {
               ..._document.strokes,
               InfiniteStroke(
                 id: newId(),
-                tool: _activeTool == _Tool.highlighter
-                    ? InfiniteInkTool.highlighter
-                    : InfiniteInkTool.pen,
+                tool: _activeInk!,
                 color: _color.value,
                 width: _activeWidth,
                 points: _points,
+                style: _activeStyle,
               ),
             ],
           ),
@@ -524,6 +596,12 @@ class InfiniteCanvasState extends State<InfiniteCanvas> {
     }
     _activePointer = null;
     _activeTool = null;
+    _activeInk = null;
+    _holdTimer?.cancel();
+    _hold = null;
+    _cutting = false;
+    _cutFrom = null;
+    _cutDocument = null;
     _points.clear();
     _lasso.clear();
     _erased.clear();
@@ -535,44 +613,26 @@ class InfiniteCanvasState extends State<InfiniteCanvas> {
     _notifyState();
   }
 
-  /// The rectangle lasso (`stows.selectRectangle`): the box from where the
-  /// loop started to [corner], closed.
-  void _lassoBox(Offset corner) {
-    final start = _lasso.first;
-    _lasso
-      ..clear()
-      ..addAll([
-        start,
-        Offset(corner.dx, start.dy),
-        corner,
-        Offset(start.dx, corner.dy),
-        start,
-      ]);
-  }
-
-  /// Whether the lasso picks [stroke] up (「선택 대상」 손글씨, 형광펜). With
-  /// both off (the editor left only others on) it takes handwriting, the
-  /// first row its window shows and keeps on.
-  bool _lassoPicks(InfiniteStroke stroke) {
-    final ink = stows.selectInk.value;
-    final marker = stows.selectHighlighter.value;
-    if (stroke.tool == InfiniteInkTool.highlighter) return marker;
-    return ink || !marker;
-  }
-
-  /// The eraser's size (`stows.eraserSize`, 10 at first) is its reach on the
-  /// screen; it rubs out the kinds of stroke its 「지울 대상」 has on, or
-  /// with none of its rows on the first (its window keeps that one on).
-  void _eraseAt(Offset point) {
-    final radius = stows.eraserSize.value / _viewport.scale;
+  /// The kinds of stroke the eraser rubs out: those its 「지울 대상」 has
+  /// on, or with none of its rows on the first (its window keeps that one
+  /// on).
+  Set<StrokeKind> get _eraserTargets {
     final shown = _ink.engine.eraserTargets!;
     final on = EraserTargets.value.where(shown.contains).toSet();
-    final targets = on.isEmpty ? {shown.first} : on;
+    return on.isEmpty ? {shown.first} : on;
+  }
+
+  static StrokeKind _kindOf(InfiniteStroke stroke) =>
+      stroke.tool.isHighlighter ? StrokeKind.highlighter : StrokeKind.pen;
+
+  /// The eraser's size (`stows.eraserSize`, 10 at first) is its reach on the
+  /// screen; it rubs out whole the strokes of its [_eraserTargets] it
+  /// touches.
+  void _eraseAt(Offset point) {
+    final radius = stows.eraserSize.value / _viewport.scale;
+    final targets = _eraserTargets;
     for (final stroke in _document.strokes) {
-      final kind = stroke.tool == InfiniteInkTool.highlighter
-          ? StrokeKind.highlighter
-          : StrokeKind.pen;
-      if (!targets.contains(kind)) continue;
+      if (!targets.contains(_kindOf(stroke))) continue;
       if (!stroke.bounds.inflate(radius).contains(point)) continue;
       if (stroke.points.length == 1 &&
           (stroke.points.first.offset - point).distance <=
@@ -590,31 +650,113 @@ class InfiniteCanvasState extends State<InfiniteCanvas> {
     }
   }
 
-  bool _crossesLasso(InfiniteStroke stroke) {
-    for (var i = 1; i < stroke.points.length; i++) {
-      for (var j = 0; j < _lasso.length; j++) {
-        if (_intersects(
-          stroke.points[i - 1].offset,
-          stroke.points[i].offset,
-          _lasso[j],
-          _lasso[(j + 1) % _lasso.length],
-        ))
-          return true;
+  /// The partial eraser at [point], and on the way from where it was at
+  /// most 0.48 of its size apart (the editor's Eraser rubs so): cuts what it
+  /// covers out of the strokes of its [_eraserTargets], each stroke's
+  /// pieces taking its place.
+  void _cutAt(Offset point) {
+    final radius = stows.eraserSize.value / _viewport.scale;
+    final from = _cutFrom ?? point;
+    _cutFrom = point;
+    final steps = math.max(
+      1,
+      ((point - from).distance / (radius * .48)).ceil(),
+    );
+    final centres = [
+      for (var i = 1; i <= steps; i++) Offset.lerp(from, point, i / steps)!,
+    ];
+    final targets = _eraserTargets;
+    final strokes = <InfiniteStroke>[];
+    var changed = false;
+    for (final stroke in (_cutDocument ?? _document).strokes) {
+      final pieces = targets.contains(_kindOf(stroke))
+          ? _cut(stroke, centres, radius)
+          : null;
+      if (pieces == null) {
+        strokes.add(stroke);
+      } else {
+        strokes.addAll(pieces);
+        changed = true;
       }
     }
-    return false;
+    if (changed) _cutDocument = InfiniteDocument(strokes: strokes);
   }
 
-  Rect? get _selectionBounds {
-    Rect? result;
-    for (final stroke in _document.strokes.where(
-      (stroke) => _selected.contains(stroke.id),
-    )) {
-      result = result == null
-          ? stroke.bounds
-          : result.expandToInclude(stroke.bounds);
+  /// [stroke]'s pieces left by the eraser of [radius] at each of [centres]
+  /// in turn ([cutByEraser]), each a new stroke with its pen, colour, width
+  /// and look; null when none touches it.
+  static List<InfiniteStroke>? _cut(
+    InfiniteStroke stroke,
+    List<Offset> centres,
+    double radius,
+  ) {
+    final reach = stroke.bounds.inflate(radius);
+    if (!centres.any(reach.contains)) return null;
+    final halfWidth =
+        stroke.width / (stroke.style.lineStyle == KitPenDash.thin ? 4 : 2);
+    List<InkPiece> pieces = [
+      (
+        points: [for (final point in stroke.points) point.offset],
+        pressures: [for (final point in stroke.points) point.pressure],
+        cutStart: false,
+        cutEnd: false,
+      ),
+    ];
+    var touched = false;
+    for (final centre in centres) {
+      final next = <InkPiece>[];
+      for (final piece in pieces) {
+        final cut = cutByEraser(
+          points: piece.points,
+          pressures: piece.pressures,
+          halfWidth: halfWidth,
+          centre: centre,
+          radius: radius,
+        );
+        touched |= cut != null;
+        next.addAll(cut ?? [piece]);
+      }
+      pieces = next;
     }
-    return result;
+    if (!touched) return null;
+    return [
+      for (final piece in pieces)
+        InfiniteStroke(
+          id: newId(),
+          tool: stroke.tool,
+          color: stroke.color,
+          width: stroke.width,
+          style: stroke.style,
+          points: [
+            for (final (i, point) in piece.points.indexed)
+              InfinitePoint(
+                point.dx,
+                point.dy,
+                pressure: piece.pressures![i].clamp(0.0, 1.0).toDouble(),
+              ),
+          ],
+        ),
+    ];
+  }
+
+  /// Waits [holdToLineDelay] again for the pen to stay still; then the
+  /// stroke being drawn is a line from its first point, its end following
+  /// the pen.
+  void _waitForHold() {
+    _holdTimer?.cancel();
+    _holdTimer = Timer(holdToLineDelay, () {
+      final hold = _hold;
+      if (!mounted || hold == null) return;
+      setState(() {
+        hold.turn();
+        _straighten();
+      });
+    });
+  }
+
+  /// Keeps the first point of the stroke being drawn and the latest.
+  void _straighten() {
+    if (_points.length > 2) _points.removeRange(1, _points.length - 1);
   }
 
   void _signal(PointerSignalEvent event) {
@@ -634,6 +776,8 @@ class InfiniteCanvasState extends State<InfiniteCanvas> {
       );
     });
   }
+
+  void _update(VoidCallback change) => setState(change);
 
   /// Takes [tool] up (the lasso keeps what it holds).
   void _setTool(_Tool tool) => setState(() => _pickTool(tool));
@@ -661,6 +805,11 @@ class InfiniteCanvasState extends State<InfiniteCanvas> {
   }
 
   void _goToOrigin() => setState(() => _viewport = const InfiniteViewport());
+
+  /// Closes the lasso's capture window if it is open over the note, and
+  /// says whether it was: Android's back closes it before the note (the
+  /// workspace's back asks this first, as the editor's closeOpenWindow).
+  bool closeOpenWindow() => _lassoActions.closeCapture();
 
   /// Zooms around the centre of the view to [target] (the zoom badge goes
   /// back to 100 %, the workspace row's 「확대 비율」 picks a scale).
@@ -737,8 +886,7 @@ class InfiniteCanvasState extends State<InfiniteCanvas> {
           tools: _infiniteTools,
           docMenu: false,
           engine: _ink.engine,
-          recordSlot:
-              widget.vaultKeepsAttachments && EditorAudioHost.recordsHere,
+          recordSlot: widget.vaultKeepsAttachments && recordsHere,
           noteSlot: widget.vaultKeepsAttachments,
         ),
       ),
@@ -786,29 +934,38 @@ class InfiniteCanvasState extends State<InfiniteCanvas> {
                             RepaintBoundary(
                               key: const ValueKey('infinite-strokes'),
                               child: CustomPaint(
-                                painter: _StrokesPainter(
-                                  document: _document,
+                                painter: InfiniteStrokesPainter(
+                                  document: _cutDocument ?? _document,
                                   viewport: _viewport,
                                   erased: Set.of(_erased),
                                   selected: Set.of(_selected),
                                   selectionDelta: _selectionDelta,
+                                  ink: _strokeInk,
+                                  selectionScale:
+                                      _lassoActions.resizing?.scale ?? 1,
+                                  scaleAnchor:
+                                      _lassoActions.resizing?.anchor ??
+                                      Offset.zero,
                                 ),
                                 child: const SizedBox.expand(),
                               ),
                             ),
-                            CustomPaint(
+                            // the stroke being drawn, in its own layer
+                            RepaintBoundary(
                               key: const ValueKey('infinite-active'),
-                              painter: _ActivePainter(
-                                viewport: _viewport,
-                                activePoints: List.of(_points),
-                                activeTool: _activeTool,
-                                color: _color.value,
-                                width: _activeWidth,
-                                selectionBounds: _selectionBounds,
-                                selectionDelta: _selectionDelta,
-                                lasso: List.of(_lasso),
+                              child: CustomPaint(
+                                painter: InfiniteDrawingPainter(
+                                  viewport: _viewport,
+                                  points: List.of(_points),
+                                  tool: _activeInk,
+                                  style: _activeStyle,
+                                  color: _color.value,
+                                  width: _activeWidth,
+                                  lasso: List.of(_lasso),
+                                  ink: _strokeInk,
+                                ),
+                                child: const SizedBox.expand(),
                               ),
-                              child: const SizedBox.expand(),
                             ),
                           ],
                         ),
@@ -827,6 +984,7 @@ class InfiniteCanvasState extends State<InfiniteCanvas> {
                         : () => zoomTo(1),
                   ),
                 ),
+                Positioned.fill(child: _lassoActions.layer()),
                 Positioned.fill(child: _floatingBar()),
                 Positioned.fill(child: _hoverBadgeLayer()),
                 Positioned.fill(
@@ -863,6 +1021,9 @@ class InfiniteCanvasState extends State<InfiniteCanvas> {
     _touching.dispose();
     _zoomScale.dispose();
     _autosave?.cancel();
+    _holdTimer?.cancel();
+    _strokeInk.dispose();
+    _lassoActions.dispose();
     _interactionDone?.complete();
     _interactionDone = null;
     super.dispose();
@@ -878,199 +1039,4 @@ double _distanceToSegment(Offset point, Offset a, Offset b) {
       ((relative.dx * segment.dx + relative.dy * segment.dy) / squaredLength)
           .clamp(0.0, 1.0);
   return (point - (a + segment * t)).distance;
-}
-
-bool _intersects(Offset a, Offset b, Offset c, Offset d) {
-  double cross(Offset u, Offset v) => u.dx * v.dy - u.dy * v.dx;
-  final ab = b - a;
-  final cd = d - c;
-  final denominator = cross(ab, cd);
-  if (denominator.abs() < 1e-10) return false;
-  final t = cross(c - a, cd) / denominator;
-  final u = cross(c - a, ab) / denominator;
-  return t >= 0 && t <= 1 && u >= 0 && u <= 1;
-}
-
-/// The paper and the finished strokes (a lassoed group shifted while it is
-/// dragged, erased ones left out while the eraser goes): what changes only
-/// with the document and the view.
-class _StrokesPainter extends CustomPainter {
-  final InfiniteDocument document;
-  final InfiniteViewport viewport;
-  final Set<String> erased;
-  final Set<String> selected;
-  final Offset selectionDelta;
-  const new({
-    required this.document,
-    required this.viewport,
-    required this.erased,
-    required this.selected,
-    required this.selectionDelta,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawColor(const Color(0xfffffbed), BlendMode.src);
-    var spacing = 40 * viewport.scale;
-    while (spacing < 18) {
-      spacing *= 2;
-    }
-    final dots = Paint()..color = const Color(0xffd4d8c8);
-    for (var x = viewport.offset.dx % spacing; x < size.width; x += spacing) {
-      for (
-        var y = viewport.offset.dy % spacing;
-        y < size.height;
-        y += spacing
-      ) {
-        canvas.drawCircle(Offset(x, y), .65, dots);
-      }
-    }
-    final worldBounds = Rect.fromPoints(
-      viewport.screenToWorld(Offset.zero),
-      viewport.screenToWorld(Offset(size.width, size.height)),
-    );
-    for (final stroke in document.strokes) {
-      if (erased.contains(stroke.id)) continue;
-      final delta = selected.contains(stroke.id) ? selectionDelta : Offset.zero;
-      if (!stroke.bounds.shift(delta).overlaps(worldBounds)) continue;
-      _paintInk(
-        canvas,
-        viewport,
-        stroke.points,
-        stroke.color,
-        stroke.width,
-        stroke.tool,
-        delta,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_StrokesPainter old) =>
-      !identical(document, old.document) ||
-      viewport.offset != old.viewport.offset ||
-      viewport.scale != old.viewport.scale ||
-      !setEquals(erased, old.erased) ||
-      !setEquals(selected, old.selected) ||
-      selectionDelta != old.selectionDelta;
-}
-
-/// Over the finished strokes: the stroke being drawn, the lassoed group's
-/// box and the lasso's loop. Little to paint, so it paints with every build
-/// of the note.
-class _ActivePainter extends CustomPainter {
-  final InfiniteViewport viewport;
-  final List<InfinitePoint> activePoints;
-  final _Tool? activeTool;
-  final int color;
-  final double width;
-  final Rect? selectionBounds;
-  final Offset selectionDelta;
-  final List<Offset> lasso;
-  const new({
-    required this.viewport,
-    required this.activePoints,
-    required this.activeTool,
-    required this.color,
-    required this.width,
-    required this.selectionBounds,
-    required this.selectionDelta,
-    required this.lasso,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (activePoints.isNotEmpty)
-      _paintInk(
-        canvas,
-        viewport,
-        activePoints,
-        color,
-        width,
-        activeTool == _Tool.highlighter
-            ? InfiniteInkTool.highlighter
-            : InfiniteInkTool.pen,
-        Offset.zero,
-      );
-    final selectionPaint = Paint()
-      ..color = InfiniteCanvasState._teal
-      ..strokeWidth = 1.3
-      ..style = PaintingStyle.stroke;
-    if (selectionBounds != null) {
-      final bounds = selectionBounds!.shift(selectionDelta);
-      canvas.drawRect(
-        Rect.fromPoints(
-          viewport.worldToScreen(bounds.topLeft),
-          viewport.worldToScreen(bounds.bottomRight),
-        ).inflate(5),
-        selectionPaint,
-      );
-    }
-    if (lasso.isNotEmpty)
-      canvas.drawPath(
-        Path()..addPolygon(lasso.map(viewport.worldToScreen).toList(), false),
-        selectionPaint,
-      );
-  }
-
-  @override
-  bool shouldRepaint(_ActivePainter oldDelegate) => true;
-}
-
-/// One stroke of [points] on [canvas] seen through [viewport], moved by
-/// [delta] in the world.
-void _paintInk(
-  Canvas canvas,
-  InfiniteViewport viewport,
-  List<InfinitePoint> points,
-  int color,
-  double width,
-  InfiniteInkTool tool,
-  Offset delta,
-) {
-  final paint = Paint()
-    ..color = tool == InfiniteInkTool.highlighter
-        ? Color(color).withValues(alpha: .3)
-        : Color(color)
-    ..strokeCap = StrokeCap.round
-    ..strokeJoin = StrokeJoin.round
-    ..style = PaintingStyle.stroke;
-  if (tool == InfiniteInkTool.highlighter) {
-    paint.strokeWidth = width * viewport.scale;
-    final path = Path()
-      ..addPolygon(
-        points
-            .map((point) => viewport.worldToScreen(point.offset + delta))
-            .toList(),
-        false,
-      );
-    if (points.length == 1)
-      canvas.drawCircle(
-        viewport.worldToScreen(points.first.offset + delta),
-        paint.strokeWidth / 2,
-        paint..style = PaintingStyle.fill,
-      );
-    else
-      canvas.drawPath(path, paint);
-    return;
-  }
-  if (points.length == 1) {
-    canvas.drawCircle(
-      viewport.worldToScreen(points.single.offset + delta),
-      width * (.2 + .8 * points.single.pressure) * viewport.scale / 2,
-      paint..style = PaintingStyle.fill,
-    );
-    return;
-  }
-  for (var i = 1; i < points.length; i++) {
-    paint.strokeWidth =
-        width *
-        (.2 + .4 * (points[i - 1].pressure + points[i].pressure)) *
-        viewport.scale;
-    canvas.drawLine(
-      viewport.worldToScreen(points[i - 1].offset + delta),
-      viewport.worldToScreen(points[i].offset + delta),
-      paint,
-    );
-  }
 }

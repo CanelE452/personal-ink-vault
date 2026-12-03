@@ -11,10 +11,13 @@ import 'package:logging/logging.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/editor_history.dart';
+import 'package:saber/data/editor/ink_swap.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/ink/hold_to_line.dart';
+import 'package:saber/data/ink/ink_engine.dart';
 import 'package:saber/data/ink/pen_kind.dart';
 import 'package:saber/data/ink/pen_prefs.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/eraser.dart';
 import 'package:saber/data/tools/highlighter.dart';
 import 'package:saber/data/tools/pen.dart';
@@ -99,6 +102,11 @@ class QuickNote {
   final _seen = <String, int>{};
 
   final _eraser = Eraser();
+
+  /// The page's strokes when a partial erasing touch began, and where the
+  /// eraser was last in it; null between touches.
+  List<Stroke>? _partialStart;
+  Offset? _partialAt;
   Pen? _pen;
   HoldToLine? _hold;
   Timer? _holdTimer;
@@ -234,11 +242,40 @@ class QuickNote {
       );
       _changed();
     }
+    final start = _partialStart;
+    _partialStart = null;
+    _partialAt = null;
+    if (start != null) {
+      final swap = InkSwap.strokesBetween(start, page.strokes);
+      if (!swap.isEmpty) {
+        history.recordChange(
+          EditorHistoryItem(
+            type: .replace,
+            pageIndex: 0,
+            strokes: const [],
+            images: const [],
+            swaps: [(page: page, swap: swap)],
+          ),
+        );
+        _changed();
+      }
+    }
   }
 
-  /// Rubs out the whole strokes the eraser touches at [position]; [penUp] ends the touch.
+  /// Rubs out what the eraser touches at [position], as the eraser kind chosen for the quick note's engine: the
+  /// whole strokes, or (partial) only the parts it touches on its way from where it was; [penUp] ends the touch.
   void eraseAt(Offset position) {
     if (_readOnly) return;
+    if (InkEngineSupport.quickNote.eraserModeOf(stows.eraserMode.value) ==
+        EraserMode.partial) {
+      final from = _partialAt;
+      _partialStart ??= List.of(page.strokes);
+      _partialAt = position;
+      if (_eraser.partialEraseAt(position, page, from: from)) {
+        page.redrawStrokes();
+      }
+      return;
+    }
     final erased = _eraser.checkForOverlappingStrokes(position, page.strokes);
     if (erased.isEmpty) return;
     page.strokes.removeWhere(erased.contains);
@@ -274,12 +311,19 @@ class QuickNote {
   }
 
   void _apply(EditorHistoryItem item, {required bool undo}) {
-    final add = (item.type == .draw) != undo;
-    for (final stroke in item.strokes) {
-      if (add) {
-        page.insertStroke(stroke);
-      } else {
-        page.strokes.remove(stroke);
+    if (item.type == .replace) {
+      // the partial eraser's pieces and the strokes they replaced, by places
+      for (final (:page, :swap) in item.swaps!) {
+        (undo ? swap : swap.reversed).undoOn(page);
+      }
+    } else {
+      final add = (item.type == .draw) != undo;
+      for (final stroke in item.strokes) {
+        if (add) {
+          page.insertStroke(stroke);
+        } else {
+          page.strokes.remove(stroke);
+        }
       }
     }
     page.redrawStrokes();

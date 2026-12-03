@@ -32,14 +32,23 @@ class InkEngineSupport {
   static const editor = InkEngineSupport();
 
   /// The quick note's engine: the editor's pens and pen settings, the
-  /// stroke eraser, and no lasso.
+  /// stroke and partial erasers, which rub strokes only (QuickNote.eraseAt),
+  /// so no 사진 or 글상자 row, and no lasso.
   static const quickNote = InkEngineSupport(
-    eraserModes: [EraserMode.stroke],
+    eraserModes: [EraserMode.stroke, EraserMode.partial],
+    eraserTargets: [
+      StrokeKind.pen,
+      StrokeKind.pencil,
+      StrokeKind.highlighter,
+      StrokeKind.shape,
+    ],
     lassoTargets: [],
   );
 
-  /// The host's own pens by kind, in the order they are offered; null: the
-  /// editor's pens ([toolForPenKind]), every kind its engine has.
+  /// The host's own pens by kind, in the order the pen window offers them;
+  /// null: the editor's pens ([toolForPenKind]), every kind its engine has.
+  /// Either way the floating bar shows the tool slots (pen, highlighter and,
+  /// with 「도형」 among the host's actions, shapes).
   final Map<KitPenKind, Pen>? pens;
 
   /// Whether the pen panel shows the pen box and its star, 「직선 자동 보정」
@@ -61,19 +70,6 @@ class InkEngineSupport {
     if (pens == null)
       for (final kind in KitPenKind.values)
         if (kind.inEngine) kind,
-  ];
-
-  /// The pens on the floating bar, in order: the host's own, or the
-  /// preview's (`#toolPill`) with one button for the highlighters.
-  List<KitPenKind> get barPenKinds => [
-    ...?pens?.keys,
-    if (pens == null) ...[
-      KitPenKind.fountain,
-      KitPenKind.finePen,
-      KitPenKind.brush,
-      KitPenKind.pencil,
-      KitPenKind.highlighterChisel,
-    ],
   ];
 
   /// The tool to pick up for [kind]: the host's own, or the one [state]

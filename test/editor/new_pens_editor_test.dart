@@ -90,17 +90,22 @@ void main() {
   testWidgets('the editor keeps the brush and the round highlighter apart '
       'from the old pens', (tester) async {
     final editor = await mountEditor(tester);
-    await tester.tap(key('floating-bar-pen-brush'));
+    // the brush from the pen window the bar's pen slot opens
+    await tester.tap(key('floating-bar-slot-pen'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('pen-panel-pen-brush'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('pen-panel-close'));
     await tester.pumpAndSettle();
     final brush = editor.currentTool;
     expect(brush.toolId, ToolId.brush);
 
     // the flat highlighter from the bar, then the round one from its panel
-    await tester.tap(key('floating-bar-pen-hlchisel'));
+    await tester.tap(key('floating-bar-slot-highlighter'));
     await tester.pumpAndSettle();
     final flat = editor.currentTool;
     expect(penKindOf(flat), KitPenKind.highlighterChisel);
-    await tester.tap(key('floating-bar-pen-hlchisel'));
+    await tester.tap(key('floating-bar-slot-highlighter'));
     await tester.pumpAndSettle();
     expect(find.byType(KitPenPanel), findsOneWidget);
     await tester.tap(
@@ -133,7 +138,8 @@ void main() {
     expect(identical(editor.currentTool, flat), isTrue);
     await tester.tap(key('pen-panel-close'));
     await tester.pumpAndSettle();
-    await tester.tap(key('floating-bar-pen-brush'));
+    // the pen slot takes the last pen up
+    await tester.tap(key('floating-bar-slot-pen'));
     await tester.pumpAndSettle();
     expect(identical(editor.currentTool, brush), isTrue);
     editor.cancelAutosaveAndMarkSaved();
@@ -149,9 +155,9 @@ void main() {
     testWidgets('a note closed with ${kind.label} in hand opens with it, and '
         'its stroke keeps the note v$version', (tester) async {
       var editor = await mountEditor(tester);
-      await tester.tap(key('floating-bar-pen-hlchisel'));
+      await tester.tap(key('floating-bar-slot-highlighter'));
       await tester.pumpAndSettle();
-      await tester.tap(key('floating-bar-pen-hlchisel'));
+      await tester.tap(key('floating-bar-slot-highlighter'));
       await tester.pumpAndSettle();
       await tester.tap(key('pen-panel-pen-${kind.previewId}'));
       await tester.pumpAndSettle();

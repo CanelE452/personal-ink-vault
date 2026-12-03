@@ -41,7 +41,9 @@ extension _EditorToolbarArea on EditorState {
     ),
   ];
 
-  /// The page area: the canvas, and over it the text box or lasso bar, the
+  /// The page area: the canvas, and over it the text box's frame (Task 17
+  /// stage 2), the lasso's resize handles (Task 21), 객체 정렬's guides
+  /// (Task 22), the text box or lasso bar, the
   /// floating bar (for the pens and the eraser while the toolbar shows it,
   /// not in gesture mode), the save chip, the pen tip badge, the left panel,
   /// the mode pill, the quick note, 「도구 막대 사용자화」, the listening
@@ -53,7 +55,19 @@ extension _EditorToolbarArea on EditorState {
       Positioned.fill(
         child: HoverBadgeListener(controller: _hoverBadge, child: canvas),
       ),
+      Positioned.fill(child: _TextBoxFrameLayer(editor: this)),
+      Positioned.fill(child: _ResizeLayer(editor: this)),
+      Positioned.fill(child: _MoveLayer(editor: this)),
       Positioned.fill(child: _SelectionBarLayer(editor: this)),
+      // 화면 캡처 (Task 24) over the lassoed things, in place of their bar
+      Positioned.fill(child: _CaptureLayer(editor: this)),
+      // the line under the toolbar while a handwriting model downloads
+      Positioned(
+        left: 0,
+        right: 0,
+        top: 0,
+        child: IgnorePointer(child: _modelStrip()),
+      ),
       Positioned.fill(
         child: ListenableBuilder(
           listenable: Listenable.merge([
@@ -66,11 +80,12 @@ extension _EditorToolbarArea on EditorState {
             penPanelCollapsed: stows.penPanelCollapsed,
             growFrom: _floatingBarFrom,
             strokeAt: _strokeAt,
+            targetCounts: _targetCounts,
             visible:
                 !coreInfo.readOnly &&
                 !stows.editorGestureMode.value &&
                 _floatingBarOpen.value &&
-                (isInkTool(currentTool) || currentTool is Eraser),
+                floatingBarShowsFor(currentTool),
           ),
         ),
       ),
@@ -360,6 +375,15 @@ class _SelectionBarLayerState extends State<_SelectionBarLayer> {
       final box = _textBoxFor(quill);
       final at = quill.controller.selection;
       if (box == null || !at.isValid) return null;
+      // a text box's bar stands under the box (its frame); the page text's
+      // under the caret or the chosen text
+      if (!_editor.coreInfo.pages.any((page) => page.quill == quill)) {
+        final rect = onLayer(
+          box,
+          (Offset.zero & box.size).inflate(KitTokens.textBoxFrameGap),
+        );
+        return rect == null ? null : (rect, quill.controller);
+      }
       final start = box.getLocalRectForCaret(TextPosition(offset: at.start));
       final end = at.isCollapsed
           ? start
@@ -378,18 +402,24 @@ class _SelectionBarLayerState extends State<_SelectionBarLayer> {
     return null;
   }
 
-  /// The Quill render box of [quill]'s page, looked up under the page.
+  /// The Quill render box of [quill] (a page's text or one of its boxes),
+  /// looked up under its page.
   flutter_quill.RenderEditor? _textBoxFor(QuillStruct quill) {
     if (_textBoxOf == quill && (_textBox?.attached ?? false)) return _textBox;
     _textBox = null;
     _textBoxOf = quill;
     for (final page in _editor.coreInfo.pages) {
-      if (page.quill != quill) continue;
+      if (page.quill != quill && !page.textBoxes.any((b) => b.quill == quill)) {
+        continue;
+      }
       void visit(Element element) {
         if (_textBox != null) return;
-        if (element is RenderObjectElement &&
-            element.renderObject is flutter_quill.RenderEditor) {
-          _textBox = element.renderObject as flutter_quill.RenderEditor;
+        final object = element is RenderObjectElement
+            ? element.renderObject
+            : null;
+        if (object is flutter_quill.RenderEditor &&
+            object.document == quill.controller.document) {
+          _textBox = object;
           return;
         }
         element.visitChildren(visit);
@@ -408,6 +438,7 @@ class _SelectionBarLayerState extends State<_SelectionBarLayer> {
       listenable: Listenable.merge([
         _editor._transformationController,
         _editor._strokeAt,
+        _editor._capture,
         ?_quill?.controller,
       ]),
       builder: (context, _) {
@@ -421,6 +452,8 @@ class _SelectionBarLayerState extends State<_SelectionBarLayer> {
     // out of the way while a stroke is drawn or the lassoed things are
     // dragged; read again where they are let go
     if (_editor._strokeAt.value != null) return null;
+    // 화면 캡처 has its own bar
+    if (_editor._capture.value != null) return null;
     // a rectangle read for the other bar waits for the next reading
     if (_target case (final target, final owner)) {
       if (_quill case final quill?) {
@@ -449,4 +482,273 @@ class _SelectionBarLayerState extends State<_SelectionBarLayer> {
     }
     return null;
   }
+}
+
+/// The frame of the text box being written in (Task 17 stage 2, preview
+/// 12th draft 1-f 「글상자」), in screen coordinates over the page area:
+/// where the box is drawn is read after each frame, as the bars do, so it
+/// follows the zoom, the scroll and the box's text. None on the page text
+/// or in a locked note. A drag of its handles moves the box or changes its
+/// width at each move and is one undo step when let go.
+class _TextBoxFrameLayer extends StatefulWidget {
+  const new({required this.editor});
+
+  final EditorState editor;
+
+  @override
+  State<_TextBoxFrameLayer> createState() => _TextBoxFrameLayerState();
+}
+
+class _TextBoxFrameLayerState extends State<_TextBoxFrameLayer> {
+  /// The box on this layer, whose it is and the screen pixels per unit of
+  /// its page; null: no frame.
+  (Rect, TextBox, double)? _shown;
+
+  /// Where the box was when the drag began.
+  Rect? _before;
+
+  /// A drag of the move handle: how far the hand has taken the box (page
+  /// units) and what 객체 정렬 may snap it to; each move snaps from where
+  /// the hand is, so the hand pulls a snapped box free again.
+  var _handMoved = Offset.zero;
+  List<Rect>? _snapTargets;
+
+  EditorState get _editor => widget.editor;
+
+  /// The box with the focus and its page, while the text tool is in hand.
+  (EditorPage, TextBox)? get _focused {
+    final quill = _editor.quillFocus.value;
+    if (_editor.currentTool != Tool.textEditing ||
+        _editor._noteLocked ||
+        quill == null ||
+        !quill.focusNode.hasFocus) {
+      return null;
+    }
+    for (final page in _editor.coreInfo.pages) {
+      for (final box in page.textBoxes) {
+        if (box.quill == quill) return (page, box);
+      }
+    }
+    return null;
+  }
+
+  (Rect, TextBox, double)? _read() {
+    final layer = context.findRenderObject() as RenderBox?;
+    final focused = _focused;
+    if (layer == null || !layer.attached || !layer.hasSize) return null;
+    if (focused == null) return null;
+    final (page, box) = focused;
+    final canvas = page.renderBox;
+    if (canvas == null || !canvas.attached || box.rect.width <= 0) return null;
+    final rect = Rect.fromPoints(
+      layer.globalToLocal(canvas.localToGlobal(box.rect.topLeft)),
+      layer.globalToLocal(canvas.localToGlobal(box.rect.bottomRight)),
+    );
+    // off the layer, handles and all
+    if (!(Offset.zero & layer.size).overlaps(
+      rect.inflate(KitTokens.textBoxMoveRise),
+    )) {
+      return null;
+    }
+    return (rect, box, rect.width / box.rect.width);
+  }
+
+  void _measure() {
+    if (!mounted) return;
+    final shown = _read();
+    if (shown != _shown) setState(() => _shown = shown);
+  }
+
+  /// [change] made to [box] during a drag: the page draws it there and the
+  /// frame follows at once; the bars stand out of its way.
+  void _drag(TextBox box, VoidCallback change) {
+    _before ??= box.rect;
+    change();
+    _editor._setState();
+    final shown = _read();
+    setState(() => _shown = shown);
+    final layer = context.findRenderObject() as RenderBox?;
+    if (shown != null && layer != null) {
+      _editor._strokeAt.value = layer.localToGlobal(shown.$1.center);
+    }
+  }
+
+  void _end(EditorPage page, TextBox box) {
+    final before = _before;
+    _before = null;
+    _handMoved = Offset.zero;
+    _snapTargets = null;
+    _editor._strokeAt.value = null;
+    _editor._alignGuides.value = null;
+    if (before == null) return;
+    // the drawn height of a box that grows with its text is not recorded
+    _editor.recordTextBoxMove(
+      page,
+      box,
+      box.fixedHeight
+          ? before
+          : Rect.fromLTWH(
+              before.left,
+              before.top,
+              before.width,
+              box.rect.height,
+            ),
+    );
+  }
+
+  /// [rect] moved as little as it takes to lie on [page].
+  static Rect _onPage(EditorPage page, Rect rect) => Rect.fromLTWH(
+    max(0, min(rect.left, page.size.width - rect.width)),
+    max(0, min(rect.top, page.size.height - rect.height)),
+    rect.width,
+    rect.height,
+  );
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: _editor.quillFocus,
+    builder: (context, quill, _) => ListenableBuilder(
+      listenable: Listenable.merge([
+        _editor._transformationController,
+        _editor.inkLocked,
+        ?quill?.controller,
+        ?quill?.focusNode,
+      ]),
+      builder: (context, _) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+        final focused = _focused;
+        final shown = _shown;
+        if (focused == null || shown == null || shown.$2 != focused.$2) {
+          return const SizedBox.expand();
+        }
+        final (page, box) = focused;
+        final (rect, _, scale) = shown;
+        return KitTextBoxFrame(
+          rect: rect,
+          pageScale: scale,
+          // the narrowest box and the page's sides, as the screen shows them
+          minWidth: page.size.width * KitTokens.textBoxMinWidthShare * scale,
+          bounds: Rect.fromLTWH(
+            rect.left - box.rect.left * scale,
+            rect.top - box.rect.top * scale,
+            page.size.width * scale,
+            page.size.height * scale,
+          ),
+          onMove: (by) => _drag(box, () {
+            // the hand's whole way from where it was, kept on its page, then
+            // snapped
+            _handMoved += by / scale;
+            final moved = _onPage(page, _before!.shift(_handMoved));
+            final snap = snapWhenAligning(
+              moving: moved,
+              targets: _snapTargets ??= snapTargets(page, [box]),
+              page: page.size,
+              pageScale: scale,
+            );
+            box.rect = _onPage(page, moved.shift(snap.delta));
+            _editor._alignGuides.value = snap.guides.isEmpty
+                ? null
+                : (
+                    pageIndex: _editor.coreInfo.pages.indexOf(page),
+                    lines: snap.guides,
+                  );
+          }),
+          onWidth: (width, {required keepRight}) => _drag(box, () {
+            final rect = box.rect;
+            // the left handle keeps the right edge, the right one the left
+            final left = keepRight
+                ? max(0.0, rect.right - width / scale)
+                : rect.left;
+            box.rect = Rect.fromLTWH(
+              left,
+              rect.top,
+              min(width / scale, page.size.width - left),
+              rect.height,
+            );
+          }),
+          onEnd: () => _end(page, box),
+        );
+      },
+    ),
+  );
+}
+
+/// What shows over the page area while something moves (stage 2 Task 22,
+/// preview 12th draft 1-f 「크기 · 정렬」), read from the page as it is
+/// drawn: the one dashed frame round what the lasso holds while it moves
+/// (the page leaves out the loop then, SelectResult.moving), and 객체
+/// 정렬's guides while a move of it or of a text box snaps. Only this layer
+/// is built again as they change.
+class _MoveLayer extends StatelessWidget {
+  const new({required this.editor});
+
+  final EditorState editor;
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: ListenableBuilder(
+      listenable: Listenable.merge([
+        editor._alignGuides,
+        editor._movingFrame,
+        editor._transformationController,
+      ]),
+      builder: (context, _) {
+        final layer = context.findRenderObject() as RenderBox?;
+        if (layer == null || !layer.hasSize) return const SizedBox.expand();
+
+        // page units of the page at [index] to this layer's, and that
+        // page's rectangle here; null when it is not drawn
+        (Offset Function(Offset), Rect)? onLayer(int index) {
+          final page = editor.coreInfo.pages.elementAtOrNull(index);
+          final canvas = page?.renderBox;
+          if (page == null || canvas == null || !canvas.attached) return null;
+          Offset convert(Offset point) =>
+              layer.globalToLocal(canvas.localToGlobal(point));
+          final within = Rect.fromPoints(
+            convert(Offset.zero),
+            convert(page.size.bottomRight(Offset.zero)),
+          );
+          return (convert, within);
+        }
+
+        final moving = editor._movingFrame.value;
+        final guides = editor._alignGuides.value;
+        final frame = moving == null ? null : onLayer(moving.pageIndex);
+        final lines = guides == null ? null : onLayer(guides.pageIndex);
+        if (frame == null && lines == null) return const SizedBox.expand();
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            if ((moving, frame) case (final moving?, (final convert, _)?))
+              Positioned.fromRect(
+                rect: Rect.fromPoints(
+                  convert(moving.area.topLeft),
+                  convert(moving.area.bottomRight),
+                ).inflate(KitTokens.selectionGap),
+                child: const IgnorePointer(
+                  child: CustomPaint(
+                    key: ValueKey('move-frame'),
+                    painter: SelectionFramePainter(
+                      radius: KitTokens.selectionFrameRadius,
+                    ),
+                  ),
+                ),
+              ),
+            if ((guides, lines) case (
+              final guides?,
+              (final convert, final within)?,
+            ))
+              Positioned.fill(
+                child: KitAlignGuides(
+                  lines: [
+                    for (final (a, b) in guides.lines) (convert(a), convert(b)),
+                  ],
+                  within: within,
+                ),
+              ),
+          ],
+        );
+      },
+    ),
+  );
 }

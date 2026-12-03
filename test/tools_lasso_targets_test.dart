@@ -18,13 +18,15 @@ void main() {
   });
 
   test(
-    'the targets are ink, highlighter, shapes and images, all on at first',
+    'the targets are ink, highlighter, shapes, images and text boxes, all on '
+    'at first',
     () {
       expect(LassoTargets.all, [
         stows.selectInk,
         stows.selectHighlighter,
         stows.selectShapes,
         stows.selectImages,
+        stows.selectTextBoxes,
       ]);
       expect(LassoTargets.all.every((t) => t.value), isTrue);
       expect(LassoTargets.all.any(LassoTargets.isLocked), isFalse);
@@ -43,6 +45,7 @@ void main() {
     stows.selectInk.value = false;
     stows.selectHighlighter.value = false;
     stows.selectShapes.value = false;
+    stows.selectTextBoxes.value = false;
     // only images is on: it is locked, the two off ones are not
     expect(LassoTargets.isLocked(stows.selectImages), isTrue);
     expect(LassoTargets.isLocked(stows.selectInk), isFalse);

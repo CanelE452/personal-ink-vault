@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:ui' show FragmentShader;
 
 import 'package:flutter/material.dart';
 import 'package:saber/components/canvas/_circle_stroke.dart';
@@ -26,8 +27,12 @@ class StrokeInk {
   final Color primaryColor;
   final EditorPage page;
 
-  /// Its strokes are drawn tinted with [primaryColor].
+  /// Its strokes are drawn tinted with [primaryColor], or not at all
+  /// while it is lifted (SelectResult.lifted).
   final SelectResult? selection;
+
+  bool _lifted(Stroke stroke) =>
+      (selection?.lifted ?? false) && selection!.strokes.contains(stroke);
 
   /// The layer a run of highlighters of one colour and opacity is drawn in:
   /// it mixes them with what is under the page's ink (darken, or lighten
@@ -46,7 +51,7 @@ class StrokeInk {
     Color? lastColor;
     int? lastAlpha;
     for (final stroke in strokes) {
-      if (stroke.toolId != .highlighter) continue;
+      if (stroke.toolId != .highlighter || _lifted(stroke)) continue;
 
       final color = highlighterColor(stroke);
       final alpha = stroke.alpha;
@@ -75,7 +80,7 @@ class StrokeInk {
     late final paint = Paint();
 
     for (final stroke in strokes) {
-      if (stroke.toolId == .highlighter) continue;
+      if (stroke.toolId == .highlighter || _lifted(stroke)) continue;
       drawOther(canvas, stroke, paint);
     }
   }
@@ -96,18 +101,14 @@ class StrokeInk {
     paint.shader = null;
     paint.maskFilter = null;
     if (stroke.toolId == .pencil) {
-      if (shouldUsePencilShader(stroke.options.size)) {
-        paint.color = Colors.white;
-        paint.shader = page.pencilShader
-          ..setFloat(0, color.r)
-          ..setFloat(1, color.g)
-          ..setFloat(2, color.b);
-        paint.maskFilter = pencilMaskFilter(stroke.options.size);
-      } else {
-        // Fast imitation of pencil when zoomed out
-        final background = invert ? Colors.black : Colors.white;
-        paint.color = Color.lerp(background, color, 0.6)!;
-      }
+      setPencil(
+        paint,
+        color,
+        size: stroke.options.size,
+        scale: currentScale,
+        shader: () => page.pencilShader,
+        background: invert ? Colors.black : Colors.white,
+      );
     }
 
     late final shapePaint = Paint()
@@ -129,11 +130,38 @@ class StrokeInk {
     if (faded) canvas.restore();
   }
 
+  /// Sets [paint] for a pencil stroke of [size] in [color] seen at [scale]:
+  /// the pencil [shader] near full size, else a fast imitation, a paler line
+  /// over [background]. The infinite note's painter sets its pencil so too.
+  static void setPencil(
+    Paint paint,
+    Color color, {
+    required double size,
+    required double scale,
+    required FragmentShader Function() shader,
+    required Color background,
+  }) {
+    if (usesPencilShader(size, scale)) {
+      paint.color = Colors.white;
+      paint.shader = shader()
+        ..setFloat(0, color.r)
+        ..setFloat(1, color.g)
+        ..setFloat(2, color.b);
+      paint.maskFilter = pencilMaskFilter(size);
+    } else {
+      paint.color = Color.lerp(background, color, 0.6)!;
+    }
+  }
+
+  bool beginFade(Canvas canvas, Stroke stroke, Path path) =>
+      fade(canvas, stroke, path);
+
   /// Opens a layer that shows the stroke at its own opacity when that is not
   /// full, so that parts of the stroke that overlap (the chisel outline and
   /// its centre line, the pencil's texture) do not add up. Returns whether a
-  /// layer was opened; the caller restores it.
-  bool beginFade(Canvas canvas, Stroke stroke, Path path) {
+  /// layer was opened; the caller restores it. [beginFade] for a painter
+  /// without a StrokeInk (the infinite note's).
+  static bool fade(Canvas canvas, Stroke stroke, Path path) {
     final alpha = stroke.alpha;
     if (alpha >= 255) return false;
     canvas.saveLayer(
@@ -143,12 +171,16 @@ class StrokeInk {
     return true;
   }
 
+  void drawInk(Canvas canvas, Stroke stroke, Path path, Paint paint) =>
+      paintInk(canvas, stroke, path, paint);
+
   /// Draws the [path] of [stroke] with [paint]. A dashed stroke is stroked
   /// with round caps at its full width (the path holds the dashes along the
   /// centre line); any other is filled. A chisel stroke also gets its centre
   /// line stroked at its minimum thickness, so that a nib lying along the
-  /// travel, which fills nothing, still shows a line.
-  void drawInk(Canvas canvas, Stroke stroke, Path path, Paint paint) {
+  /// travel, which fills nothing, still shows a line. [drawInk] for a
+  /// painter without a StrokeInk (the infinite note's).
+  static void paintInk(Canvas canvas, Stroke stroke, Path path, Paint paint) {
     Paint stroked(double width) => Paint()
       ..color = paint.color
       ..shader = paint.shader
@@ -176,7 +208,12 @@ class StrokeInk {
   static double pencilBlur(double size) => min(size * 0.2, 3);
 
   bool shouldUsePencilShader(double strokeSize) =>
-      currentScale >= _zoomThreshold && (strokeSize * currentScale) >= 3;
+      usesPencilShader(strokeSize, currentScale);
+
+  /// Whether a pencil stroke of [size] seen at [scale] is drawn with the
+  /// pencil shader (else the paler imitation).
+  static bool usesPencilShader(double size, double scale) =>
+      scale >= _zoomThreshold && (size * scale) >= 3;
 
   static const _zoomThreshold = 0.9;
   Path selectPath(Stroke stroke) => switch (currentScale) {

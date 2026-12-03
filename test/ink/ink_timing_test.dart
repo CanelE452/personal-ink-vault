@@ -157,4 +157,156 @@ void main() {
     expect(lines.single, startsWith('PIV_TIMING {'));
     expect(jsonDecode(lines.single.substring('PIV_TIMING '.length)), expected);
   });
+
+  test('replay steps do nothing when disabled', () {
+    final written = <String>[];
+    final replay = InkTimingReplay(
+      enabled: false,
+      write: (result) async => written.add(result.name),
+      writeSteps: (result) async => written.add(result.name),
+    );
+    addTearDown(replay.cancel);
+    // an enabled replay asks for the editor on screen as soon as a note is
+    // loaded; a disabled one never does, so it plays no step
+    var asked = 0;
+    for (final note in InkTimingNote.values) {
+      expect(replay.stepNames(note), isEmpty, reason: note.name);
+      expect(
+        replay.noteLoaded(
+          title: note.title,
+          folderId: 'any',
+          editor: () {
+            asked++;
+            return null;
+          },
+        ),
+        isFalse,
+        reason: note.name,
+      );
+    }
+    expect(asked, 0);
+    expect(written, isEmpty);
+    // the step timer records nothing either
+    final steps = StepTimer(enabled: false)..add(5);
+    final result = steps.result('off');
+    expect((result.count, result.p95, result.max), (0, 0, 0));
+  });
+
+  test('replay steps run when enabled', () {
+    final replay = InkTimingReplay(enabled: true);
+    addTearDown(replay.cancel);
+    // the pan steps of measurement 1 stay; measurement 3 adds the eraser,
+    // lasso, resize and 글자로 바꾸기 steps
+    expect(replay.stepNames(InkTimingNote.strokes), [
+      'pan-strokes-100',
+      'pan-strokes-300',
+    ]);
+    expect(replay.stepNames(InkTimingNote.highlighters), [
+      'pan-highlighters-100',
+    ]);
+    expect(replay.stepNames(InkTimingNote.empty), [
+      'draw-fountain',
+      'draw-calli',
+      'draw-brush',
+      'draw-pen-dash',
+      'draw-hlchisel',
+    ]);
+    expect(replay.stepNames(InkTimingNote.page2000), [
+      'erase-partial-2000',
+      'erase-partial-move-2000',
+      'erase-lift-handler-2000',
+      'erase-lift-2000',
+      'lasso-select-handler-2000',
+      'lasso-select-visible-2000',
+      'resize-500',
+      'resize-end-500',
+    ]);
+    // each known note reaches the editor on screen, which the disabled
+    // replay never does (it counted 0 above)
+    var asked = 0;
+    for (final note in InkTimingNote.values) {
+      final before = asked;
+      expect(
+        replay.noteLoaded(
+          title: note.title,
+          folderId: 'any',
+          editor: () {
+            asked++;
+            return null;
+          },
+        ),
+        isFalse,
+        reason: note.name,
+      );
+      expect(asked, before + 1, reason: note.name);
+    }
+    expect(replay.stepNames(InkTimingNote.writing), ['to-text-30']);
+    // the step timer keeps what each step cost, in ms
+    final steps = StepTimer(enabled: true);
+    steps.add(1.5);
+    steps.add(9);
+    final result = steps.result('on', picked: 3);
+    expect(result.name, 'on');
+    expect((result.count, result.max, result.picked), (2, 9, 3));
+    expect(result.p95, 9);
+    expect(result.skipped, isNull);
+  });
+
+  test(
+    'the lift delay is the handler plus the first frame build and raster',
+    () {
+      InkTimingResult frame(int frames, double build, double raster) => (
+        name: 'lift',
+        buildP50: build,
+        buildP95: build,
+        rasterP50: raster,
+        rasterP95: raster,
+        over8ms: 0,
+        frames: frames,
+      );
+      expect(liftDelayMs(100, frame(1, 12, 7)), 119);
+      // a run whose frame never came is not counted
+      expect(liftDelayMs(100, frame(0, 0, 0)), isNull);
+    },
+  );
+
+  test('a step result goes to its json file and one PIV_TIMING line', () async {
+    final temp = await Directory.systemTemp.createTemp('ink-step-');
+    addTearDown(() => temp.delete(recursive: true));
+    final lines = <String>[];
+    final print = debugPrint;
+    debugPrint = (message, {wrapWidth}) => lines.add(message ?? '');
+    addTearDown(() => debugPrint = print);
+    final steps = StepTimer(enabled: true)
+      ..add(2)
+      ..add(4);
+    await writeStepResult(
+      steps.result('lasso-select-2000', picked: 2000),
+      directory: temp,
+    );
+    await writeStepResult(
+      StepTimer(enabled: true).result('to-text-30', skipped: 'no model'),
+      directory: temp,
+    );
+    final file = File('${temp.path}/ink-timing/lasso-select-2000.json');
+    const expected = {
+      'name': 'lasso-select-2000',
+      'count': 2,
+      'p50': 2.0,
+      'p95': 4.0,
+      'max': 4.0,
+      'picked': 2000,
+    };
+    expect(jsonDecode(await file.readAsString()), expected);
+    expect(lines, hasLength(2));
+    expect(jsonDecode(lines.first.substring('PIV_TIMING '.length)), expected);
+    expect(jsonDecode(lines.last.substring('PIV_TIMING '.length)), {
+      'name': 'to-text-30',
+      'count': 0,
+      'p50': 0.0,
+      'p95': 0.0,
+      'max': 0.0,
+      'skipped': 'no model',
+    });
+  });
 }

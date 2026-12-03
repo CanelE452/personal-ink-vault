@@ -16,7 +16,6 @@ import 'package:saber/data/tools/eraser.dart';
 import 'package:saber/data/tools/highlighter.dart';
 import 'package:saber/data/tools/laser_pointer.dart';
 import 'package:saber/data/tools/pen.dart';
-import 'package:saber/data/tools/shape_pen.dart';
 
 import 'floating_bar_harness.dart';
 import 'pen_panel_harness.dart' show colourString;
@@ -96,7 +95,7 @@ void main() {
 
   testWidgets('it grows in from .92 in 200 ms when it appears', (tester) async {
     // values §14-4: from .92 and clear to whole, 200 ms both ways
-    final host = await pumpBar(tester, ShapePen());
+    final host = await pumpBar(tester, LaserPointer.currentLaserPointer);
     expect(floatingBar, findsNothing);
     final half = KitMotion.floatingBarGrow ~/ 2;
     host.pick(Pen.fountainPen());
@@ -150,7 +149,11 @@ void main() {
       const Rect.fromLTWH(10, 10, barAcross, 40),
     );
     // 「움직임 줄이기」: shown again and gone at once too
-    final host = await pumpBar(tester, ShapePen(), reduceMotion: true);
+    final host = await pumpBar(
+      tester,
+      LaserPointer.currentLaserPointer,
+      reduceMotion: true,
+    );
     host.pick(Eraser());
     await tester.pump();
     expect(barScale(tester), 1);
@@ -285,10 +288,10 @@ void main() {
   testWidgets('a mouse holding the bar shows the grabbing hand, over its '
       'buttons too', (tester) async {
     await pumpBar(tester, Pen.fountainPen());
-    final pencil = tester.getCenter(barKey('floating-bar-pen-pencil'));
+    final slot = tester.getCenter(barKey('floating-bar-slot-highlighter'));
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(mouse.removePointer);
-    await mouse.addPointer(location: pencil);
+    await mouse.addPointer(location: slot);
     await tester.pump();
     // a mouse's device is 1 in tests
     MouseCursor? cursor() =>
@@ -296,7 +299,7 @@ void main() {
     // the button's own arrow (Flutter's buttons show it off the web), which
     // would win over the bar's hand while the button is under the mouse
     expect(cursor(), SystemMouseCursors.basic);
-    await mouse.down(pencil);
+    await mouse.down(slot);
     await tester.pump(kLongPressTimeout + const Duration(milliseconds: 20));
     expect(cursor(), SystemMouseCursors.grabbing);
     await mouse.moveBy(const Offset(30, 0));
@@ -388,10 +391,10 @@ void main() {
     tester,
   ) async {
     final host = await pumpBar(tester, Pen.fountainPen());
-    // held on the pencil: the hold takes the touch, so no pen is picked
-    final g = await tester.startGesture(
-      tester.getCenter(barKey('floating-bar-pen-pencil')),
-    );
+    // held on the highlighter slot: the hold takes the touch, so no tool is
+    // picked
+    final slot = barKey('floating-bar-slot-highlighter');
+    final g = await tester.startGesture(tester.getCenter(slot));
     await tester.pump(kLongPressTimeout + const Duration(milliseconds: 20));
     await g.moveBy(const Offset(190, 0));
     await tester.pump();
@@ -399,13 +402,13 @@ void main() {
     await tester.pump();
     expect(host.tools, isEmpty);
     // a tap right after is swallowed (preview: the click the release makes)
-    await tester.tap(barKey('floating-bar-pen-pencil'), warnIfMissed: false);
+    await tester.tap(slot, warnIfMissed: false);
     await tester.pump(const Duration(milliseconds: 40));
     expect(host.tools, isEmpty);
     expect(host.canvasTaps, 0);
     // from 80 ms on the bar takes taps again
     await tester.pump(const Duration(milliseconds: 50));
-    await tester.tap(barKey('floating-bar-pen-pencil'));
+    await tester.tap(slot);
     await tester.pump();
     expect(host.tools, hasLength(1));
   });

@@ -8,10 +8,14 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/ink/ink_engine.dart';
 import 'package:saber/data/ink/ink_tool_state.dart';
+import 'package:saber/data/ink/pen_kind.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/eraser.dart';
+import 'package:saber/data/tools/eraser_targets.dart';
+import 'package:saber/data/tools/highlighter.dart';
 import 'package:saber/data/tools/pen.dart';
 import 'package:saber/data/tools/select.dart';
+import 'package:saber/data/tools/shape_pen.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/editor/editor.dart';
 import 'package:sbn/tool_id.dart';
@@ -94,9 +98,15 @@ void main() {
     );
     expect(quickNote.toolFor(KitPenKind.brush, state).toolId, ToolId.brush);
     expect(quickNote.penSettings, isTrue);
-    expect(quickNote.eraserModes, [EraserMode.stroke]);
+    expect(quickNote.eraserModes, [EraserMode.stroke, EraserMode.partial]);
     expect(quickNote.eraserModeOf(EraserMode.lasso), EraserMode.stroke);
-    expect(quickNote.eraserTargets, isNull);
+    // the four stroke kinds: no 사진 or 글상자 row (Task 18)
+    expect(quickNote.eraserTargets, [
+      StrokeKind.pen,
+      StrokeKind.pencil,
+      StrokeKind.highlighter,
+      StrokeKind.shape,
+    ]);
     expect(quickNote.lassoTargets, isEmpty);
   });
 
@@ -220,4 +230,63 @@ void main() {
       await tester.pumpAndSettle();
     });
   });
+
+  /// Puts back the last pen kinds these tests change.
+  void keepLastKinds() {
+    final family = stows.lastPenFamily.value;
+    final highlighter = stows.lastHighlighterKind.value;
+    // the round highlighter writes its colour and options when they are empty
+    final roundColor = stows.lastRoundHighlighterColor.value;
+    final roundOptions = stows.lastRoundHighlighterOptions.value;
+    addTearDown(() {
+      stows.lastPenFamily.value = family;
+      stows.lastHighlighterKind.value = highlighter;
+      stows.lastRoundHighlighterColor.value = roundColor;
+      stows.lastRoundHighlighterOptions.value = roundOptions;
+    });
+  }
+
+  test('lastPen keeps the pen last in hand through the shape pen and the '
+      'highlighters', () {
+    keepLastKinds();
+    final pen = Pen.fountainPen();
+    final highlighter = Highlighter.currentHighlighter;
+    final state = InkToolState(pen)
+      ..update(tool: ShapePen())
+      ..update(tool: highlighter);
+    expect(state.lastPen, same(pen));
+    expect(state.lastPenKind, KitPenKind.fountain);
+    expect(state.lastHighlighter, same(highlighter));
+    expect(state.lastHighlighterKind, KitPenKind.highlighterChisel);
+  });
+
+  test("lastPen before any pen is in hand comes from the pen button's last "
+      'kind, never the shape pen', () {
+    keepLastKinds();
+    stows.lastPenFamily.value = ToolId.brush;
+    final state = InkToolState(Eraser());
+    expect(state.lastPenKind, KitPenKind.brush);
+    expect(penKindOf(state.lastPen), KitPenKind.brush);
+    stows.lastPenFamily.value = ToolId.shapePen;
+    expect(state.lastPenKind, KitPenKind.fountain);
+    expect(penKindOf(state.lastPen), KitPenKind.fountain);
+    // reading it kept no pen: it follows the next kind
+    stows.lastPenFamily.value = ToolId.pencil;
+    expect(state.lastPenKind, KitPenKind.pencil);
+    expect(penKindOf(state.lastPen), KitPenKind.pencil);
+  });
+
+  test(
+    'lastHighlighter before any is in hand is the saved highlighter kind',
+    () {
+      keepLastKinds();
+      final state = InkToolState(Eraser());
+      stows.lastHighlighterKind.value = KitPenKind.highlighterRound.previewId;
+      expect(state.lastHighlighterKind, KitPenKind.highlighterRound);
+      expect(penKindOf(state.lastHighlighter), KitPenKind.highlighterRound);
+      stows.lastHighlighterKind.value = KitPenKind.highlighterChisel.previewId;
+      expect(state.lastHighlighterKind, KitPenKind.highlighterChisel);
+      expect(penKindOf(state.lastHighlighter), KitPenKind.highlighterChisel);
+    },
+  );
 }

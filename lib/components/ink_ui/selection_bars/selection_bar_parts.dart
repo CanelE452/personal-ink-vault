@@ -293,12 +293,13 @@ class SelectionMenuRow {
 }
 
 /// Opens an object menu under [anchor] (`.kmenu`, lines 482-505): white
-/// groups 7 apart on grey. A row's action runs after the menu (and an open
-/// submenu) closed.
+/// groups 7 apart on grey, under the large cells of [top] if any. A row's
+/// action runs after the menu (and an open submenu) closed.
 Future<void> showSelectionMenu({
   required BuildContext context,
   required GlobalKey anchor,
   required List<List<SelectionMenuRow>> groups,
+  List<SelectionMenuRow> top = const [],
   double width = KitTokens.objMenuWidth,
   double rowHeight = KitTokens.objMenuRowHeight,
   double fontSize = KitTokens.objMenuFontSize,
@@ -313,6 +314,7 @@ Future<void> showSelectionMenu({
   builder: (context) => TextFieldTapRegion(
     child: SelectionMenu(
       groups: groups,
+      top: top,
       width: width,
       rowHeight: rowHeight,
       fontSize: fontSize,
@@ -327,6 +329,7 @@ class SelectionMenu extends StatefulWidget {
   const new({
     super.key,
     required this.groups,
+    this.top = const [],
     this.width = KitTokens.objMenuWidth,
     this.rowHeight = KitTokens.objMenuRowHeight,
     this.fontSize = KitTokens.objMenuFontSize,
@@ -336,6 +339,11 @@ class SelectionMenu extends StatefulWidget {
   });
 
   final List<List<SelectionMenuRow>> groups;
+
+  /// The cells over the groups (`.kmenu .top`, the lasso's 맨 앞으로 ·
+  /// 맨 뒤로): an icon over its name, sharing the width, the first group
+  /// right under them.
+  final List<SelectionMenuRow> top;
   final double width;
   final double rowHeight;
   final double fontSize;
@@ -422,7 +430,7 @@ class _SelectionMenuState extends State<SelectionMenu> {
     Widget body = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: groups,
+      children: [if (widget.top.isNotEmpty) _topRow(), ...groups],
     );
     if (widget.maxHeight != null) {
       body = ConstrainedBox(
@@ -433,6 +441,68 @@ class _SelectionMenuState extends State<SelectionMenu> {
     return ColoredBox(
       color: widget.isSubmenu ? KitTokens.menuGroupBg : KitTokens.objMenuBg,
       child: SizedBox(width: widget.width, child: body),
+    );
+  }
+
+  /// The cells of [SelectionMenu.top] (`.kmenu .top`, lines 491-492).
+  Widget _topRow() => ColoredBox(
+    color: KitTokens.menuGroupBg,
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final cell in widget.top) Expanded(child: _topCell(cell)),
+      ],
+    ),
+  );
+
+  Widget _topCell(SelectionMenuRow cell) {
+    final ink = cell.enabled
+        ? KitTokens.objMenuInk
+        : KitTokens.objMenuDisabledInk;
+    final VoidCallback? tap = cell.onTap == null ? null : () => _run(cell);
+    return Semantics(
+      key: cell.key,
+      button: true,
+      enabled: cell.enabled,
+      label: cell.label,
+      onTap: tap,
+      excludeSemantics: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: tap,
+          child: Padding(
+            padding: const EdgeInsets.only(
+              top: KitTokens.objMenuTopIconTop,
+              bottom: KitTokens.objMenuTopBottom,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: KitTokens.objMenuTopNameGap,
+              children: [
+                if (cell.icon case final icon?)
+                  KitIcon(
+                    icon,
+                    size: KitTokens.objMenuIconSize,
+                    strokeWidth: KitTokens.objMenuIconStroke,
+                    color: ink,
+                  ),
+                KitText(
+                  cell.label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: KitTokens.objMenuTopFontSize,
+                    height: KitTokens.objMenuLineHeight,
+                    color: ink,
+                    letterSpacing: 0,
+                    decoration: TextDecoration.none,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 

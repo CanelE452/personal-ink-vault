@@ -12,15 +12,20 @@ import 'package:saber/data/actions/app_action_registry.dart';
 
 /// The lasso's bar (preview-v9c 1-2, line 906) under the lassoed area at
 /// [selectionRect] (in this widget's coordinates; it fills the area it is
-/// given). Stage 1 draws only what the lasso can do now: the colour chip |
-/// duplicate · delete | ⋯ (duplicate · link · delete). The AI slot, resize,
-/// cut and the menu's other rows wait for the pen engine stage.
+/// given). It draws only what the lasso can do now: the colour chip |
+/// duplicate · delete | ⋯ (자르기 · 맨 앞으로 · 맨 뒤로 on top, then copy ·
+/// duplicate · paste, resize, 화면 캡처 · 글자로 바꾸기, link, delete). The AI
+/// slot, the bar's cut and the menu's other rows wait.
 ///
-/// Duplicate, delete and link run the actions `duplicateSelection`,
-/// `deleteSelection` and `linkSelection` of the [AppActionScope] above; a
-/// button or row whose action is not published is not drawn. The colour is a
-/// value, which an action does not take, so [recolorSelection] stays a
-/// callback.
+/// Cut, copy, paste, duplicate, resize, 화면 캡처, 글자로 바꾸기, delete,
+/// link, 맨 앞으로 and 맨 뒤로 run the actions `cutSelection`,
+/// `copySelection`, `paste`, `duplicateSelection`, `resizeSelection`,
+/// `captureSelection`, `selectionToText`, `deleteSelection`, `linkSelection`,
+/// `bringToFront` and `sendToBack` of the [AppActionScope] above; a button or
+/// row whose action is not published is not drawn. Opening the menu reads no
+/// clipboard: the paste row is always there. The colour is a value, which an
+/// action does not take, so
+/// [recolorSelection] stays a callback.
 class KitLassoBar extends StatefulWidget {
   const new({
     super.key,
@@ -71,22 +76,95 @@ class _KitLassoBarState extends State<KitLassoBar> {
   Future<void> _openMore() {
     final actions = AppActionScope.read(context);
     bool has(String id) => actions?.has(id) ?? false;
-    void run(String id) => actions?.run(id, context);
+    // dimmed (no press) while the action is off: a locked note, no strokes
+    // for 글자로 바꾸기, a device without its engine
+    VoidCallback? tap(String id) => actions?.lookup(id)?.enabled ?? false
+        ? () => actions?.run(id, context)
+        : null;
     return _openWindow(
       'more',
       () => showSelectionMenu(
         context: context,
         anchor: _moreAnchor,
         width: KitTokens.objMenuLassoWidth,
+        // the preview's top row, a third of the width each
+        top: [
+          if (has(AppActionIds.cutSelection))
+            SelectionMenuRow(
+              key: const ValueKey('lasso-menu-cut'),
+              label: '자르기',
+              icon: KitIconName.scissors,
+              onTap: tap(AppActionIds.cutSelection),
+            ),
+          if (has(AppActionIds.bringToFront))
+            SelectionMenuRow(
+              key: const ValueKey('lasso-menu-front'),
+              label: '맨 앞으로',
+              icon: KitIconName.layerUp,
+              onTap: tap(AppActionIds.bringToFront),
+            ),
+          if (has(AppActionIds.sendToBack))
+            SelectionMenuRow(
+              key: const ValueKey('lasso-menu-back'),
+              label: '맨 뒤로',
+              icon: KitIconName.layerDown,
+              onTap: tap(AppActionIds.sendToBack),
+            ),
+        ],
         groups: [
-          if (has(AppActionIds.duplicateSelection))
+          if (has(AppActionIds.copySelection) ||
+              has(AppActionIds.duplicateSelection) ||
+              has(AppActionIds.paste))
+            [
+              if (has(AppActionIds.copySelection))
+                SelectionMenuRow(
+                  key: const ValueKey('lasso-menu-copy'),
+                  label: '복사하기',
+                  icon: KitIconName.copy2,
+                  onTap: tap(AppActionIds.copySelection),
+                ),
+              if (has(AppActionIds.duplicateSelection))
+                SelectionMenuRow(
+                  key: const ValueKey('lasso-menu-duplicate'),
+                  label: '복제',
+                  icon: KitIconName.dup,
+                  onTap: tap(AppActionIds.duplicateSelection),
+                ),
+              if (has(AppActionIds.paste))
+                SelectionMenuRow(
+                  key: const ValueKey('lasso-menu-paste'),
+                  label: '붙여넣기',
+                  icon: KitIconName.paste,
+                  onTap: tap(AppActionIds.paste),
+                ),
+            ],
+          if (has(AppActionIds.resizeSelection))
             [
               SelectionMenuRow(
-                key: const ValueKey('lasso-menu-duplicate'),
-                label: '복제',
-                icon: KitIconName.dup,
-                onTap: () => run(AppActionIds.duplicateSelection),
+                key: const ValueKey('lasso-menu-resize'),
+                label: '크기 바꾸기',
+                icon: KitIconName.resize,
+                onTap: tap(AppActionIds.resizeSelection),
               ),
+            ],
+          // the preview's group after 크기 바꾸기 (line 892); its AI rows wait
+          if (has(AppActionIds.captureSelection) ||
+              has(AppActionIds.selectionToText))
+            [
+              if (has(AppActionIds.captureSelection))
+                SelectionMenuRow(
+                  key: const ValueKey('lasso-menu-capture'),
+                  label: '화면 캡처',
+                  icon: KitIconName.screenshot,
+                  onTap: tap(AppActionIds.captureSelection),
+                ),
+              if (has(AppActionIds.selectionToText))
+                SelectionMenuRow(
+                  key: const ValueKey('lasso-menu-to-text'),
+                  label: '글자로 바꾸기',
+                  icon: KitIconName.toText,
+                  onTap: tap(AppActionIds.selectionToText),
+                ),
             ],
           if (has(AppActionIds.linkSelection))
             [
@@ -94,7 +172,7 @@ class _KitLassoBarState extends State<KitLassoBar> {
                 key: const ValueKey('selection-link'),
                 label: '링크',
                 icon: KitIconName.link,
-                onTap: () => run(AppActionIds.linkSelection),
+                onTap: tap(AppActionIds.linkSelection),
               ),
             ],
           if (has(AppActionIds.deleteSelection))
@@ -104,7 +182,7 @@ class _KitLassoBarState extends State<KitLassoBar> {
                 label: '삭제',
                 icon: KitIconName.trash,
                 danger: true,
-                onTap: () => run(AppActionIds.deleteSelection),
+                onTap: tap(AppActionIds.deleteSelection),
               ),
             ],
         ],
@@ -116,6 +194,10 @@ class _KitLassoBarState extends State<KitLassoBar> {
   Widget build(BuildContext context) {
     final colour = widget.selectionColor;
     final actions = AppActionScope.of(context);
+    // dimmed while the action is off (a locked note)
+    VoidCallback? press(String id) => actions.lookup(id)?.enabled ?? false
+        ? () => actions.run(id, context)
+        : null;
     final bar = KitSelectionBar(
       groups: [
         [
@@ -143,8 +225,7 @@ class _KitLassoBarState extends State<KitLassoBar> {
                 key: const ValueKey('lasso-bar-duplicate'),
                 icon: KitIconName.dup,
                 tooltip: '복제',
-                onPressed: () =>
-                    actions.run(AppActionIds.duplicateSelection, context),
+                onPressed: press(AppActionIds.duplicateSelection),
               ),
             if (actions.has(AppActionIds.deleteSelection))
               KitSelectionBarButton(
@@ -152,8 +233,7 @@ class _KitLassoBarState extends State<KitLassoBar> {
                 icon: KitIconName.trash,
                 tooltip: '삭제',
                 danger: true,
-                onPressed: () =>
-                    actions.run(AppActionIds.deleteSelection, context),
+                onPressed: press(AppActionIds.deleteSelection),
               ),
           ],
         [

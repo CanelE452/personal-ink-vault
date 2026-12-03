@@ -93,7 +93,7 @@ EditorPage pastePage(
   required CanvasBackgroundPattern notePattern,
   required int pageIndex,
 }) {
-  final json = _copy(clip.json) as Map<String, dynamic>;
+  final json = copyJson(clip.json) as Map<String, dynamic>;
   json.remove('pageId');
   json.remove('bp');
   if (json['i'] case final List images) {
@@ -115,12 +115,18 @@ EditorPage pastePage(
     newIdentity: true,
     backgroundPattern: clip.pattern == notePattern ? null : clip.pattern,
   );
+  // the page has copies of the boxes read, with new ids
+  for (final box in read.textBoxes) {
+    box.dispose();
+  }
   page.updatePageIndex(pageIndex);
   return page;
 }
 
-Object? _copy(Object? value) => switch (value) {
-  Map() => {for (final e in value.entries) e.key as String: _copy(e.value)},
-  List() => [for (final e in value) _copy(e)],
+/// Deep-copies decoded JSON so the copy can be changed without touching the
+/// original maps and lists.
+Object? copyJson(Object? value) => switch (value) {
+  Map() => {for (final e in value.entries) e.key as String: copyJson(e.value)},
+  List() => [for (final e in value) copyJson(e)],
   _ => value,
 };

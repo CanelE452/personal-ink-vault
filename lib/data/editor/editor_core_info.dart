@@ -30,8 +30,9 @@ class EditorCoreInfo {
   ///
   /// Version history:
   /// - 21: The pen engine stage: the tools `calligraphyPen` and `brush`, the
-  ///   stroke keys `op`, `ls`, `nb`, `na` ([EditorPage.needsV21]). Only notes
-  ///   that use them are written as 21, see [versionToWrite].
+  ///   stroke keys `op`, `ls`, `nb`, `na`, the page's text boxes `tb`
+  ///   ([EditorPage.needsV21]). Only notes that use them are written as 21,
+  ///   see [versionToWrite].
   /// - 20: A page's own background pattern (`bp`, a pattern other than the
   ///   note's: [EditorPage.hasOwnPattern]), and nothing else.
   ///   Only notes that use it are written as 20, see [versionToWrite].

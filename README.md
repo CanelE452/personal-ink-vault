@@ -4,21 +4,31 @@
 
 ## Android 휴대폰·태블릿에 설치
 
-**[Android 234 APK 바로 다운로드](https://github.com/CanelE452/personal-ink-vault/releases/download/v0.2.0-android.234/personal-ink-vault-android-0.2.0-build234-136234-arm64-release.apk)**
+**[Android 235 APK 바로 다운로드](https://github.com/CanelE452/personal-ink-vault/releases/download/v0.2.0-android.235/personal-ink-vault-android-0.2.0-build235-136235-arm64-release.apk)**
 
 1. Android 휴대폰 또는 태블릿에서 위 링크를 누릅니다.
 2. 다운로드한 APK를 열고 기존 Personal Ink Vault 앱을 업데이트합니다.
 3. 앱에서 새 노트, PDF 필기 또는 Office·한글 원본을 엽니다. Drive를 연결하려면 앱의 **Drive → Google 로그인 / 재연결**을 사용합니다.
 
-Android 8.0 이상과 ARM64 기기를 지원합니다. APK 크기는 약 405MB입니다. [릴리스 정보](https://github.com/CanelE452/personal-ink-vault/releases/tag/v0.2.0-android.234) · [Android 234 대응 소스](https://github.com/CanelE452/personal-ink-vault/tree/v0.2.0-android.234)
+Android 8.0 이상과 ARM64 기기를 지원합니다. APK 크기는 약 406MB입니다. 234 위에 그대로 덮어 설치합니다. [릴리스 정보](https://github.com/CanelE452/personal-ink-vault/releases/tag/v0.2.0-android.235) · [Android 235 대응 소스](https://github.com/CanelE452/personal-ink-vault/tree/v0.2.0-android.235)
 
-위 234가 최신 일반 빌드입니다.
+위 235가 최신 일반 빌드입니다.
 
-측정용 시험 빌드: **[Android 235 측정 2 APK](https://github.com/CanelE452/personal-ink-vault/releases/download/v0.2.0-android.235-measure2/personal-ink-vault-android-0.2.0-build235-m2-136235-arm64-release.apk)** · [릴리스 정보](https://github.com/CanelE452/personal-ink-vault/releases/tag/v0.2.0-android.235-measure2)
+### 234 이후 바뀐 점(235)
 
-235 측정 2는 화면을 넘길 때 쪽을 다시 만들지 않도록 고친, 그리기·넘기기 속도를 재는 시험 빌드라 일반 사용에는 권하지 않습니다. 측정 1과 같은 설치 번호라 위에 덮어 설치합니다. 처음 켜면 보관함에 「측정」 폴더와 측정 노트를 만들고, 측정 노트를 열면 그리기를 자동으로 재생합니다. 새 펜으로 고친 노트는 판 21로 저장되어 233·234 앱에서는 열리지 않습니다.
+필기 화면의 펜·지우개·올가미 단추를 실제로 동작하게 했습니다.
 
-### 233 이후 바뀐 점
+- 새 펜: 연필·붓·만년필·납작 형광펜 등을 고를 수 있고, 투명도와 선 모양을 바꿀 수 있습니다.
+- 지우개: 획을 부분만 지우는 지우개가 생겼고, 고급 설정에서 사진·글상자도 지울 대상으로 켤 수 있습니다(처음에는 꺼져 있습니다).
+- 글상자: 쪽 안의 원하는 자리에 글상자를 놓을 수 있습니다.
+- 올가미: 자르기·복사·붙여넣기·복제·크기 바꾸기·화면 캡처·글자로 바꾸기를 쓸 수 있고, 무한 노트에서도 같게 동작합니다. 무한 노트에는 앱 안에서 복사한 필기만 붙습니다(다른 앱의 글·그림은 붙지 않습니다).
+- 문서 ⋯ 메뉴의 「붙여넣기」 줄은 다음 빌드에 들어갑니다. 이 빌드에서는 Ctrl+V나 올가미 ⋯ 메뉴로 붙여넣습니다.
+
+저장 형식: 새 펜(납작 형광펜 포함)·투명도·선 모양·글상자를 쓴 노트와 무한 노트는 234 이하와 Windows 226에서 열리지 않습니다(빠른 노트 첨부는 읽기 전용). 이 빌드에서 겹침 순서를 바꾼 노트를 234 이하에서 열어 저장하면 겹침이 펜 종류별로 다시 묶입니다. 새 권한이나 새 라이브러리는 없습니다.
+
+235는 PC에서 위젯 시험과 빌드 검사를 거쳤고 실기기 확인 전입니다.
+
+### 233 이후 바뀐 점(234)
 
 필기 화면 왼쪽 창의 쪽 탭에서 쪽을 바로 정리할 수 있게 했습니다.
 
@@ -120,7 +130,7 @@ Drive 자동 동기화와 독립 백업/복원을 함께 구현합니다. portab
 4. 소스 루트에서 `bash scripts/build-android-235.sh`를 실행합니다. Android Gradle 작업이 두 Rust 라이브러리, 한글 렌더링·내보내기 글꼴, Office Android 라이브러리를 준비합니다. 출처는 Cargo 잠금 파일, 글꼴 manifest 및 [Office 엔진 잠금 파일](android/office_engine/engine.lock.json)에서 확인할 수 있습니다.
 5. 사용자 본인의 서명 키로 설치용 APK를 만들려면 `android/key.properties`에 `storeFile`, `storePassword`, `keyAlias`, `keyPassword`를 로컬로 지정합니다. 서명 전 빌드만 하려면 이 파일 없이 빌드할 수 있습니다. 본인의 OAuth 공개 클라이언트 ID로 테스트하려면 `DRIVE_ANDROID_SERVER_CLIENT_ID`를 설정합니다.
 
-스크립트는 ARM64의 빌드 번호를 `136235`로 지정하고, 235 측정 2도 같이 측정 값 `PIV_INK_TIMING=true`를 넣어 빌드합니다. 234 일반 빌드는 [Android 234 대응 소스](https://github.com/CanelE452/personal-ink-vault/tree/v0.2.0-android.234)의 `scripts/build-android-234.sh`로 만듭니다. 공개 APK는 유지관리자의 기존 서명 키와 공개 OAuth 클라이언트 설정을 사용합니다. 로컬 재빌드는 키와 빌드 환경에 따라 APK 바이트가 달라질 수 있습니다.
+스크립트는 ARM64의 빌드 번호를 `136235`로 지정합니다. 234 빌드는 [Android 234 대응 소스](https://github.com/CanelE452/personal-ink-vault/tree/v0.2.0-android.234)의 `scripts/build-android-234.sh`로 만듭니다. 공개 APK는 유지관리자의 기존 서명 키와 공개 OAuth 클라이언트 설정을 사용합니다. 로컬 재빌드는 키와 빌드 환경에 따라 APK 바이트가 달라질 수 있습니다.
 
 ## 고정된 업스트림 소스
 

@@ -94,7 +94,7 @@ void main() {
       select.onDragStart(from, 0);
       select.onDragUpdate(via);
       select.onDragUpdate(to);
-      select.onDragEnd([ink, marker, outside], const []);
+      select.onDragEnd([ink, marker, outside], const [], const []);
       return select.selectResult.strokes;
     }
 

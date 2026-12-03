@@ -259,7 +259,7 @@ void main() {
         tester,
         'app-t18-penpanel',
         infinite(),
-        then: () => tap(tester, 'floating-bar-pen-fountain'),
+        then: () => tap(tester, 'floating-bar-slot-pen'),
       ),
     );
     testWidgets(
@@ -268,7 +268,7 @@ void main() {
         tester,
         'ref-t18-penpanel',
         editor(fineNib()),
-        then: () => tap(tester, 'floating-bar-pen-fountain'),
+        then: () => tap(tester, 'floating-bar-slot-pen'),
       ),
     );
     testWidgets(

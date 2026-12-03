@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' show min;
+import 'dart:math' show max, min;
+import 'dart:ui' as ui;
 
 import 'package:collapsible/collapsible.dart';
 import 'package:file_picker/file_picker.dart';
@@ -21,8 +22,11 @@ import 'package:saber/components/canvas/canvas.dart';
 import 'package:saber/components/canvas/canvas_gesture_detector.dart';
 import 'package:saber/components/canvas/canvas_image.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
+import 'package:saber/components/canvas/inner_canvas.dart';
 import 'package:saber/components/canvas/page_link_layer.dart';
 import 'package:saber/components/canvas/save_indicator.dart';
+import 'package:saber/components/canvas/stroke_ink.dart';
+import 'package:saber/components/canvas/text_box_picture.dart';
 import 'package:saber/components/editor/read_only_banner.dart';
 import 'package:saber/components/ink_ui/add_page/kit_add_page_window.dart';
 import 'package:saber/components/ink_ui/doc_menu/kit_doc_menu.dart';
@@ -35,12 +39,21 @@ import 'package:saber/components/ink_ui/floating_bar/kit_floating_bar.dart';
 import 'package:saber/components/ink_ui/host_focus.dart';
 import 'package:saber/components/ink_ui/hover_badge.dart';
 import 'package:saber/components/ink_ui/kit_mode_pill.dart';
+import 'package:saber/components/ink_ui/kit_model_status.dart';
 import 'package:saber/components/ink_ui/pen_panel/kit_pen_color_row.dart'
     show KitPenColorRow;
 import 'package:saber/components/ink_ui/pen_panel/pen_panel_common.dart'
     show PenPanelSurface, inkInverted;
+import 'package:saber/components/ink_ui/selection_bars/kit_align_guides.dart';
+import 'package:saber/components/ink_ui/selection_bars/kit_capture_window.dart';
 import 'package:saber/components/ink_ui/selection_bars/kit_lasso_bar.dart';
+import 'package:saber/components/ink_ui/selection_bars/kit_resize_handles.dart';
 import 'package:saber/components/ink_ui/selection_bars/kit_text_bar.dart';
+import 'package:saber/components/ink_ui/selection_bars/kit_to_text_window.dart';
+import 'package:saber/components/ink_ui/selection_bars/selection_frame_parts.dart';
+import 'package:saber/components/ink_ui/text_box/kit_text_box_frame.dart';
+import 'package:saber/components/ink_ui/tool_panels/kit_eraser_panel.dart'
+    show confirmClearPage;
 import 'package:saber/components/kit/kit_icons.g.dart';
 import 'package:saber/components/kit/kit_pen_art.dart'
     show KitPenDash, KitPenKind;
@@ -65,18 +78,27 @@ import 'package:saber/data/editor/page_clipboard.dart';
 import 'package:saber/data/editor/page_link.dart';
 import 'package:saber/data/editor/page_list.dart';
 import 'package:saber/data/editor/pdf_page_extract.dart';
+import 'package:saber/data/editor/picture_saver.dart';
+import 'package:saber/data/editor/stack_order.dart';
+import 'package:saber/data/editor/text_box.dart';
 import 'package:saber/data/extensions/change_notifier_extensions.dart';
 import 'package:saber/data/extensions/color_extensions.dart';
 import 'package:saber/data/extensions/matrix4_extensions.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/ink/ink_clipboard.dart';
+import 'package:saber/data/ink/ink_fragment.dart';
 import 'package:saber/data/ink/ink_tool_state.dart';
 import 'package:saber/data/ink/pen_kind.dart'
     show isInkTool, penKindOf, toolForPenKind;
+import 'package:saber/data/ink/selection_ops.dart';
 import 'package:saber/data/ink/stroke_style.dart' show InkNib;
 import 'package:saber/data/nextcloud/saber_syncer.dart';
+import 'package:saber/data/planner/handwriting_recognizer.dart';
+import 'package:saber/data/planner/planner_models.dart' show InkStroke;
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/_tool.dart';
 import 'package:saber/data/tools/eraser.dart';
+import 'package:saber/data/tools/eraser_targets.dart';
 import 'package:saber/data/tools/highlighter.dart';
 import 'package:saber/data/tools/laser_pointer.dart';
 import 'package:saber/data/tools/pen.dart';
@@ -88,19 +110,27 @@ import 'package:saber/i18n/extensions/canvas_background_pattern_localized.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/editor/editor_add_page_host.dart';
 import 'package:saber/pages/editor/editor_chrome.dart';
+import 'package:saber/pages/editor/editor_clipboard.dart';
 import 'package:saber/pages/editor/editor_ink_input.dart';
 import 'package:saber/pages/editor/editor_page_actions.dart';
 import 'package:saber/pages/editor/editor_side_host.dart';
 import 'package:saber/pages/editor/link_dialog.dart';
 import 'package:saber/pages/home/whiteboard.dart';
+import 'package:saber/pages/planner/event_sheet.dart' show showModelNotice;
 import 'package:saber/pages/settings/app_settings_page.dart';
 import 'package:sbn/canvas_background_pattern.dart';
 import 'package:sbn/change.dart';
+import 'package:sbn/quill_styles.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 part 'editor_actions.dart';
 part 'editor_add_page.dart';
+part 'editor_capture.dart';
+part 'editor_lasso_clipboard.dart';
 part 'editor_page_ops.dart';
+part 'editor_resize.dart';
+part 'editor_text_boxes.dart';
+part 'editor_to_text.dart';
 part 'editor_toolbar_area.dart';
 
 typedef _PhotoInfo = ({Uint8List bytes, String extension});
@@ -201,8 +231,9 @@ class EditorState extends State<Editor> implements EditorInkHost {
   late final pageList = PageList(
     pages: () => coreInfo.pages,
     history: () => history,
-    onPageAdded: (page) => listenToQuillChanges(page.quill),
+    onPageAdded: (page) => _listenToPage(page),
     onEndTidied: _scrollUpToLastPage,
+    onTextBoxAdded: (page, box) => listenToQuillChanges(page, box: box),
   );
 
   late bool needsNaming = widget.needsNaming && stows.editorPromptRename.value;
@@ -328,6 +359,26 @@ class EditorState extends State<Editor> implements EditorInkHost {
   /// is drawn. The floating bar and the save chip fade out of its way.
   final _strokeAt = ValueNotifier<Offset?>(null);
 
+  /// 객체 정렬's guides while a lassoed move or a text box move snaps.
+  final _alignGuides = ValueNotifier<AlignGuides?>(null);
+
+  /// What the lasso holds while it is moved, for its one dashed frame.
+  final _movingFrame = ValueNotifier<MovingFrame?>(null);
+
+  /// 화면 캡처 while it is open (lasso ⋯ 「화면 캡처」): set as it opens and
+  /// as it closes only.
+  final _capture = ValueNotifier<_CaptureRegion?>(null);
+
+  /// 화면 캡처's 저장: the device's photo library (a computer asks where).
+  @visibleForTesting
+  PictureSaver savePicture = savePictureToGallery;
+
+  /// 화면 캡처's 공유: the system's share sheet (a computer asks where).
+  @visibleForTesting
+  late Future<void> Function(Uint8List png, String fileName) sharePicture =
+      (png, fileName) =>
+          FileManager.exportFile(fileName, png, context: context);
+
   /// Where the S Pen hovers over the page area, for the badge by its tip.
   final _hoverBadge = HoverBadgeController();
 
@@ -347,10 +398,14 @@ class EditorState extends State<Editor> implements EditorInkHost {
   /// background).
   Future<void> saveQuickNote() => _side.quickNote.flush();
 
-  /// Closes 「도구 막대 사용자화」, the note window or the left panel if one
-  /// is open over the page, and says whether one was: Android's back closes
-  /// them before the note (the host's back asks this first).
+  /// Closes 화면 캡처, 「도구 막대 사용자화」, the note window or the left
+  /// panel if one is open over the page, and says whether one was: Android's
+  /// back closes them before the note (the host's back asks this first).
   bool closeOpenWindow() {
+    if (_capture.value != null) {
+      _closeCapture();
+      return true;
+    }
     if (_customizing.value) {
       _customizing.value = false;
       return true;
@@ -384,6 +439,18 @@ class EditorState extends State<Editor> implements EditorInkHost {
       coreInfo.readOnly && (!_loadingSnapshot || _snapshotError != null);
 
   AppActionRegistry? _ownRegistry;
+
+  /// The lasso's clipboard of an editor with no [InkClipboardScope] above
+  /// (tests, Saber's screen): it pastes only what this editor copied.
+  InkClipboard? _ownClipboard;
+
+  /// The device has no handwriting engine (the lasso's 「글자로 바꾸기」 is
+  /// dimmed); known once [_probeTextEngine] has asked.
+  var _textEngineGone = false;
+
+  /// Where a fragment's original is and where it was pasted, on which page:
+  /// a paste there goes [copyNudge] further.
+  final _takenSpots = <({InkFragment fragment, EditorPage page, Offset at})>[];
 
   /// The actions of an editor without a host (Saber's screen, an Office PDF
   /// without the workspace).
@@ -424,6 +491,12 @@ class EditorState extends State<Editor> implements EditorInkHost {
 
   @override
   void initState() {
+    // the lasso is one for the app: what it held in another note goes
+    Select.currentSelect.unselect();
+    Select.currentSelect.selectResult
+      ..framed = false
+      ..lifted = false
+      ..moving = false;
     DynamicMaterialApp.addFullscreenListener(_setState);
     // The finger toggle's action shows whether it is on.
     stows.editorFingerDrawing.addListener(_setState);
@@ -437,6 +510,7 @@ class EditorState extends State<Editor> implements EditorInkHost {
     super.initState();
     widget.chrome?.attach(this);
     unawaited(_side.load());
+    unawaited(_probeTextEngine());
     _lastInkTool = _firstInkTool();
     // A new note's name field keeps the focus it asks for.
     if (!needsNaming) {
@@ -530,7 +604,7 @@ class EditorState extends State<Editor> implements EditorInkHost {
     }
 
     for (final page in coreInfo.pages) {
-      listenToQuillChanges(page.quill);
+      _listenToPage(page);
     }
 
     if (coreInfo.isEmpty) {
@@ -693,17 +767,27 @@ class EditorState extends State<Editor> implements EditorInkHost {
               image.dstRect.bottom - item.offset!.bottom,
             );
           }
+          final o = item.offset!;
+          for (final box in item.textBoxes) {
+            box.shiftBy(.fromLTRB(-o.left, -o.top, -o.right, -o.bottom));
+          }
 
         case .movePage:
           _movePageNow(item.page!, item.pageIndex);
 
+        // found by the page object and the box id, wherever the page is now
         case .quillChange:
-          final quill = coreInfo.pages[item.pageIndex].quill;
-          quill.controller.undo();
+          item.page!.quillOf(item.textBoxId)?.undo();
 
         case .quillUndoneChange:
-          final quill = coreInfo.pages[item.pageIndex].quill;
-          quill.controller.redo();
+          item.page!.quillOf(item.textBoxId)?.redo();
+
+        case .moveTextBox:
+          final o = item.offset!;
+          for (final box in item.page!.textBoxes) {
+            if (box.id != item.textBoxId) continue;
+            box.shiftBy(.fromLTRB(-o.left, -o.top, -o.right, -o.bottom));
+          }
 
         case .changeColor:
           for (final stroke in item.strokes) {
@@ -756,7 +840,7 @@ class EditorState extends State<Editor> implements EditorInkHost {
         undo(item.copyWith(type: .insertPage));
       case .insertPage:
         undo(item.copyWith(type: .deletePage));
-      case .move:
+      case .move || .moveTextBox:
         undo(
           item.copyWith(
             offset: .fromLTRB(
@@ -836,6 +920,12 @@ class EditorState extends State<Editor> implements EditorInkHost {
   set strokeAt(Offset? at) => _strokeAt.value = at;
 
   @override
+  set alignGuides(AlignGuides? guides) => _alignGuides.value = guides;
+
+  @override
+  set movingFrame(MovingFrame? frame) => _movingFrame.value = frame;
+
+  @override
   void rebuild(VoidCallback fn) => setState(fn);
 
   @override
@@ -884,65 +974,6 @@ class EditorState extends State<Editor> implements EditorInkHost {
       coreInfo.pages[image.pageIndex].images.remove(image);
     });
     autosaveAfterDelay();
-  }
-
-  void listenToQuillChanges(QuillStruct quill) {
-    quill.changeSubscription?.cancel();
-    quill.changeSubscription = quill.controller.changes.listen((event) {
-      final pageIndex = coreInfo.pages.indexWhere(
-        (page) => identical(page.quill, quill),
-      );
-      if (pageIndex < 0) return;
-      final undoRedoButtonsNeedUpdating = !history.canUndo || history.canRedo;
-      _addQuillChangeToHistory(
-        quill: quill,
-        pageIndex: pageIndex,
-        event: event,
-      );
-      createPage(pageIndex); // create empty last page
-      if (undoRedoButtonsNeedUpdating) {
-        setState(() {});
-      }
-      autosaveAfterDelay();
-    });
-    quill.focusNode.addListener(_onQuillFocusChange);
-  }
-
-  void _onQuillFocusChange() {
-    for (final page in coreInfo.pages) {
-      if (!page.quill.focusNode.hasFocus) continue;
-      quillFocus.value = page.quill;
-    }
-  }
-
-  void _addQuillChangeToHistory({
-    required QuillStruct quill,
-    required int pageIndex,
-    required flutter_quill.DocChange event,
-  }) {
-    final eventWasUndo = quill.controller.hasRedo;
-    if (eventWasUndo) return;
-
-    // the change subscription sometimes fires multiple times for the same change
-    // so compare the "before" of each change to merge them
-    if (history.canUndo && !history.canRedo) {
-      final lastChange = history.peekUndo();
-      if (lastChange.type == .quillChange &&
-          lastChange.pageIndex == pageIndex &&
-          lastChange.quillChange!.before == event.before) {
-        history.undo(); // remove the last change, to be replaced
-      }
-    }
-
-    history.recordChange(
-      EditorHistoryItem(
-        type: .quillChange,
-        pageIndex: pageIndex,
-        strokes: const [],
-        images: const [],
-        quillChange: event,
-      ),
-    );
   }
 
   void _refreshCurrentNote() async {
@@ -1435,18 +1466,6 @@ class EditorState extends State<Editor> implements EditorInkHost {
     return true;
   }
 
-  Future<void> paste() async {
-    if (quillFocus.value?.focusNode.hasFocus ?? false) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Image clipboard paste is unavailable in this validation build. '
-          'Use the image import button instead. Text fields support normal paste.',
-        ),
-      ),
-    );
-  }
-
   /// The note as the export dialog draws it: without the paper's lines, grid
   /// or dots when [background] is off, the pages' own too. PDF pages and
   /// pictures stay.
@@ -1596,7 +1615,7 @@ class EditorState extends State<Editor> implements EditorInkHost {
                   _editorFocus.requestFocus();
                 }
               },
-              child: canvas,
+              child: _withTextUndoKeys(canvas),
             ),
           ),
         ),
@@ -1610,6 +1629,7 @@ class EditorState extends State<Editor> implements EditorInkHost {
         _noteSheetOpen,
         _customizing,
         _side.panelOpen,
+        _capture,
       ]),
       builder: (context, child) {
         final saving = savingState.value;
@@ -1620,7 +1640,8 @@ class EditorState extends State<Editor> implements EditorInkHost {
             widget.onBack == null &&
             (_noteSheetOpen.value ||
                 _customizing.value ||
-                _side.panelOpen.value);
+                _side.panelOpen.value ||
+                _capture.value != null);
         return PopScope(
           canPop: !windowOpen && (widget.onBack != null || saving == .saved),
           onPopInvokedWithResult: (didPop, _) {
@@ -1891,9 +1912,7 @@ class EditorState extends State<Editor> implements EditorInkHost {
         autosaveAfterDelay();
       }),
       redrawImage: () => setState(() {}),
-      clearPage: () {
-        clearPage(currentPageIndex);
-      },
+      clearPage: () => unawaited(_clearPageAsking(currentPageIndex)),
       clearAllPages: clearAllPages,
       redrawAndSave: () => setState(() {
         if (_noteLocked) return;
@@ -1956,7 +1975,8 @@ class EditorState extends State<Editor> implements EditorInkHost {
             path: loop,
           );
         }
-        if (currentTool is! Select) return null;
+        // 화면 캡처 shows the page as its picture has it
+        if (currentTool is! Select || _capture.value != null) return null;
         final selectResult = (currentTool as Select).selectResult;
         if (selectResult.pageIndex != pageIndex) return null;
         return selectResult;
@@ -1978,6 +1998,7 @@ class EditorState extends State<Editor> implements EditorInkHost {
       currentTool: currentTool,
       currentScale: _transformationController.value.approxScale,
       cacheInk: true,
+      onTextTap: (at) => _makeTextBoxAt(page, at),
       linkLayer: PageLinkLayer(
         links: page.links,
         pageSize: page.size,
@@ -2041,40 +2062,29 @@ class EditorState extends State<Editor> implements EditorInkHost {
     autosaveAfterDelay();
   });
 
-  /// Empties the page as one undo step, which puts everything back at its
-  /// place on this page; a page with nothing on it records nothing.
+  /// Empties the page (strokes, pictures, text boxes; not the page text) as
+  /// one undo step, which puts everything back at its place on this page; a
+  /// page with nothing to clear records nothing.
   void clearPage(int pageIndex) {
     if (_noteLocked) return;
     final page = coreInfo.pages[pageIndex];
-    if (page.strokes.isEmpty && page.images.isEmpty) return;
+    if (!page.hasClearable) return;
     setState(() {
-      pageList.recordReplace([_emptied(page)]);
+      pageList.recordReplace([emptyPage(page)]);
       autosaveAfterDelay();
     });
   }
 
-  /// Empties every page that has strokes or pictures, as one undo step.
+  /// Empties every page that has something to clear, as one undo step.
   void clearAllPages() {
     if (_noteLocked) return;
     setState(() {
       pageList.recordReplace([
         for (final page in coreInfo.pages)
-          if (page.strokes.isNotEmpty || page.images.isNotEmpty)
-            _emptied(page),
+          if (page.hasClearable) emptyPage(page),
       ]);
     });
     autosaveAfterDelay();
-  }
-
-  /// Takes [page]'s strokes and pictures off; the change, by places.
-  PageSwap _emptied(EditorPage page) {
-    final swap = InkSwap(
-      removedStrokes: [...page.strokes.indexed],
-      removedImages: [...page.images.indexed],
-    );
-    page.strokes.clear();
-    page.images.clear();
-    return (page: page, swap: swap);
   }
 
   Future<void> showVersionTooNewDialog() async {
@@ -2159,24 +2169,13 @@ class EditorState extends State<Editor> implements EditorInkHost {
       (pageId: page.pageId, number: index + 1),
   ];
 
-  /// The rectangle around the lassoed strokes and pictures (not the loop).
-  static Rect? _selectionArea(SelectResult selection) {
-    Rect? area;
-    for (final rect in [
-      for (final stroke in selection.strokes) stroke.lowQualityPath.getBounds(),
-      for (final image in selection.images) image.dstRect,
-    ]) {
-      area = area?.expandToInclude(rect) ?? rect;
-    }
-    return area;
-  }
-
-  /// The selection bar's 「링크」: a link over the lassoed strokes and pictures.
+  /// The selection bar's 「링크」: a link over the lassoed strokes, pictures
+  /// and text boxes.
   Future<void> _linkSelection() async {
     final select = Select.currentSelect;
     if (currentTool is! Select || !select.doneSelecting) return;
     final page = coreInfo.pages.elementAtOrNull(select.selectResult.pageIndex);
-    final area = _selectionArea(select.selectResult);
+    final area = selectionArea(select.selectResult);
     if (page == null || area == null) return;
     if (await _addLink(page, area) && mounted) setState(select.unselect);
   }
@@ -2454,10 +2453,14 @@ class EditorState extends State<Editor> implements EditorInkHost {
     widget.chrome?.actions.withdraw(this);
     widget.chrome?.detach(this);
     _ownRegistry?.dispose();
+    _ownClipboard?.dispose();
     _editorFocus.dispose();
     _floatingBarOpen.dispose();
     _floatingBarFrom.dispose();
     _strokeAt.dispose();
+    _alignGuides.dispose();
+    _movingFrame.dispose();
+    _capture.dispose();
     _hoverBadge.dispose();
     _noteSheetOpen.dispose();
     _customizing.dispose();

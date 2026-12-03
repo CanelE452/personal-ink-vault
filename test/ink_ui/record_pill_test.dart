@@ -1075,12 +1075,13 @@ void main() {
   // The infinite note's middle is centred in the editor's middle width
   // while that fits (`editorMiddle <= maxWidth`), else from its start. On
   // Android in a format 2 vault with the default tools, editorMiddle is
-  // 37 (필기) + 12 (line) + 7 × 37 (6 tools and ⌄) + 12 + 37 (녹음) = 357;
-  // the middle gets the width less 2 × 6.5 (padding) and 5 × 37 (쪽 목록 ·
-  // 노트 창, 노트 추가 · 전체 화면 · ⋯), so it fits from 555 wide.
-  for (final (width, slides) in [(554.0, true), (556.0, false)]) {
+  // 37 (필기) + 12 (line) + 6 × 37 (5 tools and ⌄; 「모양」 left the bar in
+  // stage 2 Task 15b) + 12 + 37 (녹음) = 320; the middle gets the width less
+  // 2 × 6.5 (padding) and 5 × 37 (쪽 목록 · 노트 창, 노트 추가 · 전체 화면 ·
+  // ⋯), so it fits from 518 wide.
+  for (final (width, slides) in [(517.0, true), (519.0, false)]) {
     testWidgets('on Android in a format 2 vault the infinite note\'s tools '
-        'sit where the editor\'s do at $width, by the fit at 555', (
+        'sit where the editor\'s do at $width, by the fit at 518', (
       tester,
     ) async {
       useRecorder();
@@ -1100,7 +1101,7 @@ void main() {
           .maxScrollExtent;
       final editor = await open(tester, '/record-fit', size: size);
       expect(recordButton, findsOneWidget);
-      // the editor's middle slides below 555 only (the fit computed above)
+      // the editor's middle slides below 518 only (the fit computed above)
       expect(slide() > 0, slides);
       final inEditor = xs();
       await close(tester, editor);

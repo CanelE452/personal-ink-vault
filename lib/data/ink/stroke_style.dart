@@ -65,10 +65,19 @@ class StrokeStyle {
 
   /// Whether a stroke of [tool] with this style writes a key that apps before
   /// version 21 do not know.
-  bool needsV21({required ToolId tool}) {
-    final json = <String, dynamic>{};
-    writeTo(json, tool: tool);
-    return json.isNotEmpty;
+  bool needsV21({required ToolId tool}) =>
+      needsNewVersion(defaultAlphaOf(tool));
+
+  /// Whether this style has a value an older app does not draw, for a pen
+  /// whose own opacity is [defaultAlpha] (0 to 255): the same values
+  /// [writeTo] writes. The infinite note's strokes have no [ToolId] and their
+  /// highlighter's opacity differs from the editor's, so they pass their own.
+  bool needsNewVersion(int defaultAlpha) {
+    final alpha = this.alpha;
+    return (alpha != null && alpha != defaultAlpha) ||
+        lineStyle != KitPenDash.solid ||
+        nib == InkNib.chisel ||
+        nibAngle != null;
   }
 
   @override

@@ -360,12 +360,21 @@ void main() {
         width: 360,
         page: 594,
         then: (scene) async {
-          await tester.tap(find.byKey(const ValueKey('floating-bar-pen-pen')));
+          await tester.tap(find.byKey(const ValueKey('floating-bar-slot-pen')));
           await tester.pumpAndSettle();
           final bar = tester.getRect(
             find.byKey(const ValueKey('kit-floating-bar')),
           );
-          final panel = tester.getRect(find.byType(KitPenPanel));
+          // the window (what of the panel shows; it scrolls inside), as
+          // editor_floating_test's phone row
+          final panel = tester.getRect(
+            find
+                .ancestor(
+                  of: find.byType(KitPenPanel),
+                  matching: find.byType(SingleChildScrollView),
+                )
+                .first,
+          );
           expect(panel.top, greaterThanOrEqualTo(bar.bottom));
           expect(panel.bottom, lessThanOrEqualTo(46 + 594));
         },

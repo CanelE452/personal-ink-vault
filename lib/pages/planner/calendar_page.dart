@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:ink_vault_core/ink_vault_core.dart' show newId;
+import 'package:saber/components/ink_ui/kit_model_status.dart';
 import 'package:saber/components/user_error_text.dart';
 import 'package:saber/data/planner/calendar_sync.dart';
 import 'package:saber/data/planner/google_calendar.dart';
@@ -961,7 +962,7 @@ class _CalendarPageState extends State<CalendarPage>
     // Noted before the download starts, which tells the page at once.
     _awaited[language] = waiting;
     unawaited(widget.recognizer.models.start(language));
-    _tell('${handwritingLanguages[language]!.name} 손글씨 모델을 받는 중입니다.');
+    _tell(KitModelStatus.busy(handwritingLanguages[language]!.name));
   }
 
   /// Notes the downloads running now; one noted before that has ended says
@@ -985,14 +986,14 @@ class _CalendarPageState extends State<CalendarPage>
     final SnackBarAction? action;
     if (error != null) {
       action = SnackBarAction(
-        label: '다시 받기',
+        label: KitModelStatus.retry,
         onPressed: () {
           if (mounted) _download(language, waiting);
         },
       );
     } else if (waiting != null) {
       action = SnackBarAction(
-        label: '글자로 바꾸기',
+        label: KitModelStatus.convert,
         onPressed: () {
           if (!mounted) return;
           // The writing is on the grid of the month it was written on.
@@ -1009,8 +1010,8 @@ class _CalendarPageState extends State<CalendarPage>
       SnackBar(
         content: Text(
           error == null
-              ? '손글씨 모델을 받았습니다'
-              : '손글씨 모델을 받지 못했습니다: ${userErrorMessage(error)}',
+              ? KitModelStatus.done
+              : KitModelStatus.failed(userErrorMessage(error)),
         ),
         persist: false,
         duration: const Duration(seconds: 8),
@@ -1140,11 +1141,7 @@ class _CalendarPageState extends State<CalendarPage>
           preferredSize: const Size.fromHeight(3),
           child: _awaited.isEmpty
               ? const SizedBox.shrink()
-              : const LinearProgressIndicator(
-                  key: ValueKey('handwriting-model-progress'),
-                  minHeight: 3,
-                  semanticsLabel: '손글씨 모델을 받는 중',
-                ),
+              : KitModelStatus.strip(),
         ),
       ),
       body: _loading

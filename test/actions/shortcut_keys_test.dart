@@ -380,10 +380,11 @@ void main() {
       AppActionIds.saveNow,
       AppActionIds.export,
       AppActionIds.fullscreen,
-      AppActionIds.paste,
     ]) {
       expect(actions.has(id), isFalse, reason: id);
     }
+    // Ctrl+V stays in the note: it pastes there (stage 2 Task 28)
+    expect(actions.has(AppActionIds.paste), isTrue);
     await tester.pumpWidget(const SizedBox());
   });
 }

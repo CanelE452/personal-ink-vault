@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_quill/flutter_quill.dart'
     show FlutterQuillLocalizations;
 import 'package:flutter_test/flutter_test.dart';
@@ -14,11 +15,15 @@ import 'package:saber/components/canvas/pencil_shader.dart';
 import 'package:saber/components/kit/kit_pen_art.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
+import 'package:saber/data/ink/ink_timing.dart';
+import 'package:saber/data/planner/handwriting_recognizer.dart';
+import 'package:saber/data/planner/planner_models.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/eraser.dart';
 import 'package:saber/data/tools/highlighter.dart';
 import 'package:saber/data/tools/pen.dart';
 import 'package:saber/data/tools/pencil.dart';
+import 'package:saber/data/tools/select.dart';
 import 'package:saber/data/vault/library_store.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/editor/editor.dart';
@@ -74,11 +79,20 @@ void main() {
   /// folder of [repository] (the first one makes it).
   Future<InkTimingReplay> replayFor(
     WidgetTester tester,
-    Future<void> Function(String name) write,
-  ) async {
+    Future<void> Function(String name) write, {
+    void Function(InkStepResult result)? onStep,
+    void Function(InkTimingResult result)? onFrames,
+  }) async {
     final replay = InkTimingReplay(
       enabled: true,
-      write: (result) => write(result.name),
+      write: (result) {
+        onFrames?.call(result);
+        return write(result.name);
+      },
+      writeSteps: (result) async {
+        onStep?.call(result);
+        await write(result.name);
+      },
     );
     addTearDown(replay.cancel);
     await tester.runAsync(() async {
@@ -90,19 +104,29 @@ void main() {
 
   const size = Size(1000, 1600);
 
-  Widget app(InkTimingNote note, {Key? key}) {
+  Widget app(
+    InkTimingNote note, {
+    Key? key,
+    HandwritingRecognizer? recognizer,
+  }) {
     final path = '/ink-timing-${note.name}-$key';
+    final editor = Editor(
+      key: key,
+      path: path,
+      loadSnapshot: () async => buildTimingNote(note, filePath: path),
+      onSaveSnapshot: (_, _) async {},
+    );
     return MediaQuery(
       data: const MediaQueryData(size: size),
       child: TranslationProvider(
         child: MaterialApp(
           localizationsDelegates: const [FlutterQuillLocalizations.delegate],
-          home: Editor(
-            key: key,
-            path: path,
-            loadSnapshot: () async => buildTimingNote(note, filePath: path),
-            onSaveSnapshot: (_, _) async {},
-          ),
+          home: recognizer == null
+              ? editor
+              : HandwritingRecognizerScope(
+                  recognizer: recognizer,
+                  child: editor,
+                ),
         ),
       ),
     );
@@ -133,8 +157,9 @@ void main() {
 
   Future<EditorState> mountEditor(
     WidgetTester tester,
-    InkTimingNote note,
-  ) async {
+    InkTimingNote note, {
+    HandwritingRecognizer? recognizer,
+  }) async {
     setUpSettings();
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -142,7 +167,9 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    await tester.pumpWidget(app(note, key: const ValueKey('a')));
+    await tester.pumpWidget(
+      app(note, key: const ValueKey('a'), recognizer: recognizer),
+    );
     await tester.pumpAndSettle();
     return tester.state<EditorState>(find.byType(Editor));
   }
@@ -164,6 +191,7 @@ void main() {
     EditorState? Function() editor, {
     Duration? at,
     Future<void> Function()? after,
+    void Function()? eachPump,
   }) async {
     final lines = <String>[];
     final print = debugPrint;
@@ -184,6 +212,7 @@ void main() {
       const step = Duration(milliseconds: 100);
       for (var i = 0; i < 3000; i++) {
         await tester.pump(step);
+        eachPump?.call();
         if (at != null && after != null && step * (i + 1) == at) {
           await after();
         }
@@ -319,12 +348,17 @@ void main() {
     await play(tester, replay, InkTimingNote.empty, () => editor);
     await tester.pumpAndSettle();
 
-    await tester.tap(key('floating-bar-pen-brush'));
+    // the brush from the pen window the bar's pen slot opens
+    await tester.tap(key('floating-bar-slot-pen'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('pen-panel-pen-${KitPenKind.brush.previewId}'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('pen-panel-close'));
     await tester.pumpAndSettle();
     expect((editor.currentTool as Pen).options.size, 22);
     expect(identical(Pen.currentPen, editor.currentTool), isTrue);
-    // the calligraphy pen from the pen panel (the chosen pen opens it)
-    await tester.tap(key('floating-bar-pen-brush'));
+    // the calligraphy pen from the pen panel (the slot in hand opens it)
+    await tester.tap(key('floating-bar-slot-pen'));
     await tester.pumpAndSettle();
     await tester.tap(key('pen-panel-pen-${KitPenKind.calligraphy.previewId}'));
     await tester.pumpAndSettle();
@@ -467,4 +501,315 @@ void main() {
     ]);
     expect(written, isEmpty);
   });
+
+  var routed = false, upSeen = false;
+  // each test adds the route again (its tear-down removes it)
+  setUp(() => routed = upSeen = false);
+  void noteUp(PointerEvent event) {
+    if (event is PointerUpEvent) upSeen = true;
+  }
+
+  /// The engine reports three frames with their numbers, as it does on a
+  /// device (tests get no frame times of their own): the frame already
+  /// begun (50 ms), the next one (5 ms build, 3 ms raster) and the one
+  /// after (70 ms). A recording that began at this frame and was marked
+  /// ended there counts only the next one.
+  void reportFrame() {
+    // frames come once after each lift of the stylus, as a device reports
+    // the one frame that follows it
+    if (!routed) {
+      routed = true;
+      GestureBinding.instance.pointerRouter.addGlobalRoute(noteUp);
+      addTearDown(
+        () => GestureBinding.instance.pointerRouter.removeGlobalRoute(noteUp),
+      );
+    }
+    if (!upSeen) return;
+    upSeen = false;
+    final now =
+        SchedulerBinding.instance.platformDispatcher.frameData.frameNumber;
+    FrameTiming frame(int number, int buildMs, int rasterMs) => FrameTiming(
+      vsyncStart: 0,
+      buildStart: 1000,
+      buildFinish: 1000 + buildMs * 1000,
+      rasterStart: 1000 + buildMs * 1000,
+      rasterFinish: 1000 + (buildMs + rasterMs) * 1000,
+      rasterFinishWallTime: 1000 + (buildMs + rasterMs) * 1000,
+      frameNumber: number,
+    );
+    SchedulerBinding.instance.platformDispatcher.onReportTimings?.call([
+      frame(now, 50, 50),
+      frame(now + 1, 5, 3),
+      frame(now + 2, 70, 70),
+    ]);
+  }
+
+  testWidgets('the 2,000-stroke note: the eraser, the lasso and the resize '
+      'drag are measured, and the page, the tool and the eraser kind come '
+      'back', (tester) async {
+    late EditorState editor;
+    final steps = <InkStepResult>[];
+    final written = <String>[];
+    final restore = File('${temp.path}/ink-timing/restore.json');
+    final kept = <Object?>[];
+    final lifted = <InkTimingResult>[];
+    final replay = await replayFor(
+      tester,
+      (name) async {
+        written.add(name);
+        kept.add(jsonDecode(restore.readAsStringSync()));
+      },
+      onStep: steps.add,
+      onFrames: (result) {
+        if (result.name == 'erase-lift-2000') lifted.add(result);
+      },
+    );
+    editor = await mountEditor(tester, InkTimingNote.page2000);
+    final page = editor.coreInfo.pages.first;
+    final before = [...page.strokes];
+    expect(before, hasLength(2000));
+    stows.eraserMode.value = EraserMode.lasso;
+    final inHand = editor.currentTool;
+    final settings = _settings();
+
+    final lines = await play(
+      tester,
+      replay,
+      InkTimingNote.page2000,
+      () => editor,
+      eachPump: reportFrame,
+    );
+
+    expect(lines, ['PIV_REPLAY page2000 start', 'PIV_REPLAY page2000 done']);
+    expect(written, replay.stepNames(InkTimingNote.page2000));
+    // every result is written while the settings are kept for a restart
+    expect(kept, everyElement(containsPair('eraserMode', 'lasso')));
+    final byName = {for (final step in steps) step.name: step};
+    // about one pointer move for each of the 1,200 points
+    expect(byName['erase-partial-move-2000']!.count, greaterThan(1100));
+    // the lift: the handler alone, and the delay the user sees, which is
+    // the handler plus the frame after it (5 ms build, 3 ms raster here)
+    final handler = byName['lasso-select-handler-2000']!;
+    final visible = byName['lasso-select-visible-2000']!;
+    expect((handler.count, handler.picked), (5, 2000));
+    expect((visible.count, visible.picked), (5, 2000));
+    expect(visible.p50, closeTo(handler.p50 + 8, 1e-9));
+    expect(visible.max, closeTo(handler.max + 8, 1e-9));
+    expect(byName['erase-lift-handler-2000']!.count, 1);
+    // the one frame after the eraser lifts
+    expect(lifted.single.frames, 1);
+    expect(lifted.single.buildP95, 5);
+    expect(lifted.single.rasterP95, 3);
+    expect(byName['resize-end-500']!.count, 1);
+    expect(byName['resize-end-500']!.picked, 500);
+    expect(editor.coreInfo.pages.first.strokes, before);
+    expect(identical(editor.currentTool, inHand), isTrue);
+    expect(Select.currentSelect.doneSelecting, isFalse);
+    expect(stows.eraserMode.value, EraserMode.lasso);
+    expect(_settings(), settings);
+    expect(restore.existsSync(), isFalse);
+    expect(
+      tester
+          .widget<InteractiveCanvasViewer>(find.byType(InteractiveCanvasViewer))
+          .transformationController!
+          .value,
+      Matrix4.identity(),
+    );
+  });
+
+  testWidgets('a resize drag that resizes nothing writes no resize rows', (
+    tester,
+  ) async {
+    final steps = <InkStepResult>[];
+    final written = <String>[];
+    final replay = await replayFor(
+      tester,
+      (name) async => written.add(name),
+      onStep: steps.add,
+    );
+    final editor = await mountEditor(tester, InkTimingNote.page2000);
+    final page = editor.coreInfo.pages.first;
+    final before = [...page.strokes];
+    var taken = false;
+    // once the handles show, a lassoed stroke leaves the page: the swap
+    // finds it gone and changes nothing (as a drag that missed the handle)
+    void takeOne() {
+      final select = Select.currentSelect;
+      if (!taken &&
+          select.doneSelecting &&
+          select.selectResult.framed &&
+          select.selectResult.strokes.length == 500) {
+        taken = true;
+        page.strokes.remove(select.selectResult.strokes.first);
+      }
+    }
+
+    final lines = await play(
+      tester,
+      replay,
+      InkTimingNote.page2000,
+      () => editor,
+      eachPump: () {
+        reportFrame();
+        takeOne();
+      },
+    );
+
+    expect(taken, isTrue);
+    expect(lines, [
+      'PIV_REPLAY page2000 start',
+      'PIV_REPLAY page2000 stopped: the resize changed nothing',
+    ]);
+    // the frame reports reach this test too (the lift frame is written)
+    expect(written, contains('erase-lift-2000'));
+    expect(written, isNot(contains('resize-500')));
+    expect(written, isNot(contains('resize-end-500')));
+    // what came before it is written
+    expect(
+      written,
+      containsAll(['erase-partial-2000', 'lasso-select-visible-2000']),
+    );
+    expect(page.strokes, hasLength(before.length - 1));
+  });
+
+  testWidgets('a page that is not 2,000 strokes stops the steps and leaves '
+      'the page as it was shown', (tester) async {
+    final written = <String>[];
+    final replay = await replayFor(tester, (name) async => written.add(name));
+    final editor = await mountEditor(tester, InkTimingNote.page2000);
+    editor.coreInfo.pages.first.strokes.removeLast();
+    final lines = await play(
+      tester,
+      replay,
+      InkTimingNote.page2000,
+      () => editor,
+    );
+    expect(
+      lines.last,
+      'PIV_REPLAY page2000 stopped: the page has 1999 '
+      'strokes, not 2000',
+    );
+    expect(written, isEmpty);
+    expect(
+      tester
+          .widget<InteractiveCanvasViewer>(find.byType(InteractiveCanvasViewer))
+          .transformationController!
+          .value,
+      Matrix4.identity(),
+    );
+  });
+
+  testWidgets('a replay stopped in the 2,000-stroke note puts the eraser '
+      'kind back', (tester) async {
+    final replay = await replayFor(tester, (name) async {});
+    final editor = await mountEditor(tester, InkTimingNote.page2000);
+    stows.eraserMode.value = EraserMode.stroke;
+    addTearDown(() => stows.eraserMode.value = EraserMode.stroke);
+    EditorState? onScreen = editor;
+    final lines = await play(
+      tester,
+      replay,
+      InkTimingNote.page2000,
+      () => onScreen,
+      at: const Duration(seconds: 6),
+      after: () async => onScreen = null,
+    );
+    expect(lines.last, startsWith('PIV_REPLAY page2000 stopped'));
+    expect(stows.eraserMode.value, EraserMode.stroke);
+    expect(File('${temp.path}/ink-timing/restore.json').existsSync(), isFalse);
+    expect(editor.coreInfo.pages.first.strokes, hasLength(2000));
+  });
+
+  group('the writing note', () {
+    testWidgets('with the model on the device the time to the readings window '
+        'is measured; nothing is replaced', (tester) async {
+      final steps = <InkStepResult>[];
+      final replay = await replayFor(
+        tester,
+        (name) async {},
+        onStep: steps.add,
+      );
+      final recognizer = _Recognizer(HandwritingModelState.ready);
+      final editor = await mountEditor(
+        tester,
+        InkTimingNote.writing,
+        recognizer: recognizer,
+      );
+      final lines = await play(
+        tester,
+        replay,
+        InkTimingNote.writing,
+        () => editor,
+      );
+      expect(lines, ['PIV_REPLAY writing start', 'PIV_REPLAY writing done']);
+      final step = steps.single;
+      expect(step.name, 'to-text-30');
+      expect((step.count, step.picked, step.skipped), (1, 30, null));
+      expect(recognizer.asked, 30);
+      expect(find.byKey(const ValueKey('kit-to-text-window')), findsNothing);
+      expect(editor.coreInfo.pages.first.strokes, hasLength(30));
+      expect(editor.coreInfo.pages.first.textBoxes, isEmpty);
+    });
+
+    for (final (state, why) in [
+      (HandwritingModelState.missing, 'no model'),
+      (HandwritingModelState.unavailable, 'no engine'),
+    ]) {
+      testWidgets('with $why it is skipped and nothing is downloaded', (
+        tester,
+      ) async {
+        final steps = <InkStepResult>[];
+        final replay = await replayFor(
+          tester,
+          (name) async {},
+          onStep: steps.add,
+        );
+        final recognizer = _Recognizer(state);
+        final editor = await mountEditor(
+          tester,
+          InkTimingNote.writing,
+          recognizer: recognizer,
+        );
+        final lines = await play(
+          tester,
+          replay,
+          InkTimingNote.writing,
+          () => editor,
+        );
+        expect(lines.last, 'PIV_REPLAY writing done');
+        expect((steps.single.count, steps.single.skipped), (0, why));
+        expect(recognizer.asked, 0);
+        expect(recognizer.downloads, 0);
+        expect(find.byType(AlertDialog), findsNothing);
+      });
+    }
+  });
+}
+
+/// A recognizer that answers one reading and counts what it was asked.
+class _Recognizer implements HandwritingRecognizer {
+  new(this.state);
+
+  final HandwritingModelState state;
+  var asked = 0;
+  var downloads = 0;
+
+  @override
+  late final models = HandwritingModels((_) async => downloads++);
+
+  @override
+  Future<HandwritingModelState> modelState(String language) async => state;
+
+  @override
+  Future<void> downloadModel(String language) async => downloads++;
+
+  @override
+  Future<List<String>> recognize(
+    List<InkStroke> strokes, {
+    String language = 'ko',
+    required Size area,
+  }) async {
+    asked = strokes.length;
+    return const ['안녕'];
+  }
 }

@@ -368,4 +368,45 @@ void main() {
       KitIconName.width.svg,
     );
   });
+
+  testWidgets('the calligraphy slot drawing differs from the fountain pen\'s '
+      'and keeps its accent when selected', (tester) async {
+    // the fountain pen's pointed nib and its slit (kit_icons.g.dart)
+    const pointed =
+        'M7.8 8.2h8.4c.7 4.2-.4 8.2-4.2 14.4-3.8-6.2-4.9-10.2-4.2-14.4z';
+    const slit = 'M12 22.6v-7';
+    // the flat nib drawn in preview 1-g (`fountain_calli`, line 5626)
+    const flat =
+        'M7.8 8.2h8.4c.6 3.8-.2 7.6-2.2 12.6h-4c-2-5-2.8-8.8-2.2-12.6z';
+    final plain = kitCalligraphyDrawing(selected: false);
+    final chosen = kitCalligraphyDrawing(selected: true);
+    expect(plain, isNot(KitIconName.fountain.svg));
+    expect(chosen, isNot(KitIconName.fountain.selectedSvg));
+    for (final d in [plain, chosen]) {
+      expect(d, isNot(contains(pointed)));
+      expect(d, isNot(contains(slit)));
+      expect(d, contains('M12 20.8v-5.2'));
+    }
+    expect(flat.allMatches(plain), hasLength(1));
+    // the selected drawing fills the flat nib and draws its line too
+    expect(flat.allMatches(chosen), hasLength(2));
+    expect(chosen, contains('fill="#35c0aa"'));
+    expect(plain, isNot(contains('#35c0aa')));
+    // everything else is the fountain pen's
+    expect(
+      plain.replaceAll(flat, pointed).replaceAll('M12 20.8v-5.2', slit),
+      KitIconName.fountain.svg,
+    );
+    Future<List<int>> draw(String d) => _pixels(
+      tester,
+      KitIcon(KitIconName.fountain, size: 48, color: Colors.black, drawing: d),
+    );
+    final plainPx = await draw(plain);
+    expect(tester.takeException(), isNull);
+    final chosenPx = await draw(chosen);
+    expect(tester.takeException(), isNull);
+    expect(_inked(plainPx), greaterThan(0));
+    expect(_near(plainPx, '#35c0aa'), 0);
+    expect(_near(chosenPx, '#35c0aa'), greaterThan(20));
+  });
 }

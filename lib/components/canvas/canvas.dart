@@ -27,6 +27,7 @@ class Canvas extends StatelessWidget {
     this.placeholder = false,
     this.linkLayer,
     this.cacheInk = false,
+    this.onTextTap,
   });
 
   final String path;
@@ -53,6 +54,9 @@ class Canvas extends StatelessWidget {
 
   /// Handed to [InnerCanvas.cacheInk]: the editor's pages on screen only.
   final bool cacheInk;
+
+  /// Handed to [InnerCanvas.onTextTap].
+  final ValueChanged<Offset>? onTextTap;
 
   @override
   Widget build(BuildContext context) {
@@ -93,6 +97,7 @@ class Canvas extends StatelessWidget {
                       currentScale: currentScale,
                       linkLayer: linkLayer,
                       cacheInk: cacheInk,
+                      onTextTap: onTextTap,
                     ),
                   ),
                 )

@@ -1,10 +1,16 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_quill/flutter_quill.dart'
+    show Document, QuillController;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:perfect_freehand/perfect_freehand.dart';
 import 'package:saber/components/canvas/_asset_cache.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
+import 'package:saber/data/editor/page.dart';
+import 'package:saber/data/editor/text_box.dart';
+import 'package:saber/data/flavor_config.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/select.dart';
 import 'package:sbn/has_size.dart';
 
@@ -57,7 +63,7 @@ void main() {
         )..addPoint(const Offset(15, 15)),
       ];
 
-      select.onDragEnd(strokes, const []);
+      select.onDragEnd(strokes, const [], const []);
 
       expect(
         select.selectResult.strokes,
@@ -100,7 +106,7 @@ void main() {
         TestImage(dstRect: const .fromLTWH(0, 0, 10 / 0.6, 10 / 0.6)),
       ];
 
-      select.onDragEnd(const [], images);
+      select.onDragEnd(const [], images, const []);
 
       expect(
         select.selectResult.images,
@@ -159,6 +165,91 @@ void main() {
         select.doneSelecting = true;
         expect(select.getDominantStrokeColor(), Colors.blue);
       });
+    });
+  });
+
+  // 「선택 대상」 글상자: a box is picked like a photo, by how much of its
+  // rectangle the loop holds.
+  group('Select tool and text boxes', () {
+    setUpAll(() {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      FlavorConfig.setup();
+    });
+    void reset() {
+      stows.selectRectangle.value = false;
+      stows.selectInk.value = stows.selectInk.defaultValue;
+      stows.selectTextBoxes.value = stows.selectTextBoxes.defaultValue;
+    }
+
+    setUp(reset);
+    tearDown(reset);
+
+    /// A loop around (0, 0)-(100, 100) of page 0.
+    Select loop() {
+      final select = Select.currentSelect;
+      select.onDragStart(Offset.zero, 0);
+      select.onDragUpdate(const Offset(0, 100));
+      select.onDragUpdate(const Offset(100, 100));
+      select.onDragUpdate(const Offset(100, 0));
+      return select;
+    }
+
+    TextBox box(String id, Rect rect, {String text = 'note'}) => TextBox(
+      id: id,
+      rect: rect,
+      fixedHeight: true,
+      quill: QuillStruct(
+        controller: QuillController(
+          document: text.isEmpty ? Document() : (Document()..insert(0, text)),
+          selection: const TextSelection.collapsed(offset: 0),
+        ),
+        focusNode: FocusNode(),
+      ),
+    );
+
+    test('a box mostly inside the loop is picked', () {
+      final inside = box('inside', const .fromLTWH(10, 10, 60, 30));
+      // more than 70% inside, like the photo the lasso picks
+      final mostly = box(
+        'mostly',
+        const .fromLTWH(0, 0, 100 / 0.75, 100 / 0.75),
+      );
+      // a box with no text is picked like any other
+      final blank = box('blank', const .fromLTWH(20, 50, 40, 20), text: '');
+      // less than 70% inside
+      final half = box('half', const .fromLTWH(0, 0, 100 / 0.6, 100 / 0.6));
+      final away = box('away', const .fromLTWH(150, 150, 40, 20));
+      expect(stows.selectTextBoxes.value, isTrue, reason: 'on at first');
+
+      final select = loop()
+        ..onDragEnd(const [], const [], [inside, mostly, blank, half, away]);
+
+      expect(select.selectResult.textBoxes, [inside, mostly, blank]);
+      expect(select.selectResult.strokes, isEmpty);
+      expect(select.selectResult.images, isEmpty);
+      expect(
+        select.selectResult.isEmpty,
+        isFalse,
+        reason: 'a loop around boxes only is a selection',
+      );
+    });
+
+    test('with 글상자 off no box is picked', () {
+      stows.selectTextBoxes.value = false;
+      final inside = box('inside', const .fromLTWH(10, 10, 60, 30));
+      final stroke = Stroke(
+        color: Stroke.defaultColor,
+        pressureEnabled: Stroke.defaultPressureEnabled,
+        options: StrokeOptions(size: 9),
+        pageIndex: 0,
+        page: const HasSize(Size(200, 200)),
+        toolId: .fountainPen,
+      )..addPoint(const Offset(50, 50));
+
+      final select = loop()..onDragEnd([stroke], const [], [inside]);
+
+      expect(select.selectResult.textBoxes, isEmpty);
+      expect(select.selectResult.strokes, [stroke], reason: '손글씨 still on');
     });
   });
 }

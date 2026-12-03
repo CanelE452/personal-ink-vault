@@ -1,7 +1,64 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
-enum InfiniteInkTool { pen, highlighter }
+import 'package:saber/components/kit/kit_pen_art.dart';
+import 'package:saber/data/ink/pen_kind.dart';
+import 'package:saber/data/ink/stroke_style.dart';
+
+// the style of an infinite stroke, for code that makes one
+export 'package:saber/data/ink/stroke_style.dart' show InkNib, StrokeStyle;
+
+/// The opacity (0 to 255) the infinite note draws its highlighters with when
+/// nothing sets it: the 0.3 it has always drawn them with. Its pens are
+/// opaque (255).
+const infiniteHighlighterAlpha = 77;
+
+/// The infinite note's pens, one for each pen of the pen window, written by
+/// name. [pen] (the fine-nib pen) and [highlighter] are the two of version
+/// 1; a stroke of any other makes the note version 2. A version 1 note draws
+/// its highlighter with round ends, so [highlighter] is the round
+/// highlighter, and the flat one is [highlighterChisel] (Task 27 ruling).
+enum InfiniteInkTool {
+  pen,
+  highlighter,
+  calligraphy,
+  finePen,
+  pencil,
+  brush,
+  highlighterChisel;
+
+  /// The pen window's pen that writes it.
+  KitPenKind get penKind => switch (this) {
+    pen => KitPenKind.fountain,
+    highlighter => KitPenKind.highlighterRound,
+    calligraphy => KitPenKind.calligraphy,
+    finePen => KitPenKind.finePen,
+    pencil => KitPenKind.pencil,
+    brush => KitPenKind.brush,
+    highlighterChisel => KitPenKind.highlighterChisel,
+  };
+
+  /// Whether a version 1 note has it.
+  bool get inVersion1 => this == pen || this == highlighter;
+
+  /// Whether a stroke of it with [style] has nothing a version 1 note lacks
+  /// (a version 1 pen at its own opacity, solid, with no nib angle): it is
+  /// written in a version 1 note and drawn as version 1 drew it.
+  bool keepsVersion1(StrokeStyle style) =>
+      inVersion1 && !style.needsNewVersion(defaultAlpha);
+
+  bool get isHighlighter => this == highlighter || this == highlighterChisel;
+
+  /// Its opacity when nothing sets it, 0 to 255.
+  int get defaultAlpha => isHighlighter ? infiniteHighlighterAlpha : 255;
+
+  /// Its nib: the calligraphy pen's and the flat highlighter's are chisels.
+  InkNib get nib => specOf(penKind).nib;
+}
+
+/// The infinite note's pen for the pen window's [kind].
+InfiniteInkTool infiniteToolOf(KitPenKind kind) =>
+    InfiniteInkTool.values.firstWhere((tool) => tool.penKind == kind);
 
 class InfinitePoint {
   final double x;
@@ -28,13 +85,24 @@ class InfiniteStroke {
   final int color;
   final double width;
   final List<InfinitePoint> points;
+
+  /// Its opacity, line and nib angle: [StrokeStyle.alpha] is null at the
+  /// pen's own opacity ([InfiniteInkTool.defaultAlpha]). The nib is the
+  /// pen's ([InfiniteInkTool.nib]), so a nib given here is not kept.
+  final StrokeStyle style;
   new({
     required this.id,
     required this.tool,
     required this.color,
     required this.width,
     required List<InfinitePoint> points,
-  }) : points = List.unmodifiable(points) {
+    StrokeStyle style = const StrokeStyle(),
+  }) : points = List.unmodifiable(points),
+       style = StrokeStyle(
+         alpha: style.alpha == tool.defaultAlpha ? null : style.alpha,
+         lineStyle: style.lineStyle,
+         nibAngle: style.nibAngle,
+       ) {
     if (id.isEmpty ||
         color < 0 ||
         color > 0xffffffff ||
@@ -51,6 +119,9 @@ class InfiniteStroke {
         throw const FormatException('Invalid infinite point');
     }
   }
+
+  /// Whether it has a pen, an opacity or a line a version 1 note lacks.
+  bool get needsVersion2 => !tool.keepsVersion1(style);
 
   late final Rect bounds = _calculateBounds();
 
@@ -73,6 +144,7 @@ class InfiniteStroke {
     tool: tool,
     color: color,
     width: width,
+    style: style,
     points: [
       for (final point in points)
         InfinitePoint(
@@ -83,11 +155,17 @@ class InfiniteStroke {
     ],
   );
 
+  /// The style's values that differ from the pen's go under the keys of an
+  /// editor stroke ([StrokeStyle.fromJson]); a stroke without them is
+  /// written as version 1 wrote it.
   Map<String, dynamic> toJson() => {
     'id': id,
     'tool': tool.name,
     'color': color,
     'width': width,
+    'op': ?style.alpha,
+    if (style.lineStyle != KitPenDash.solid) 'ls': style.lineStyle.name,
+    'na': ?style.nibAngle,
     'points': [for (final point in points) point.toJson()],
   };
 
@@ -105,6 +183,7 @@ class InfiniteStroke {
       tool: tools.single,
       color: json['color'] as int,
       width: _number(json['width']),
+      style: StrokeStyle.fromJson(json),
       points: [
         for (final point in json['points'] as List)
           InfinitePoint.fromJson(_object(point)),
@@ -121,8 +200,14 @@ class InfiniteDocument {
     if (strokes.map((stroke) => stroke.id).toSet().length != strokes.length)
       throw const FormatException('Duplicate infinite stroke ID');
   }
+
+  /// Version 2 when a stroke has a pen, an opacity or a line that version 1
+  /// lacks ([InfiniteStroke.needsVersion2]), else 1 (older apps open only 1).
+  int get version => strokes.any((stroke) => stroke.needsVersion2) ? 2 : 1;
+
   factory fromJson(Map<String, dynamic> json) {
-    if (json['version'] != 1 || json['strokes'] is! List)
+    final version = json['version'];
+    if ((version != 1 && version != 2) || json['strokes'] is! List)
       throw const FormatException('Unsupported infinite document');
     return InfiniteDocument(
       strokes: [
@@ -132,7 +217,7 @@ class InfiniteDocument {
     );
   }
   Map<String, dynamic> toJson() => {
-    'version': 1,
+    'version': version,
     'strokes': [for (final stroke in strokes) stroke.toJson()],
   };
   Iterable<InfiniteStroke> visibleStrokes(Rect viewport) =>

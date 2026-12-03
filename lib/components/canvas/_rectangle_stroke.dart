@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:one_dollar_unistroke_recognizer/one_dollar_unistroke_recognizer.dart';
 import 'package:perfect_freehand/perfect_freehand.dart';
 import 'package:saber/components/canvas/_stroke.dart';
+import 'package:saber/data/ink/selection_ops.dart';
 import 'package:sbn/has_size.dart';
 
 class RectangleStroke extends Stroke {
@@ -162,4 +163,15 @@ class RectangleStroke extends Stroke {
     toolId: toolId,
     rect: rect,
   );
+
+  @override
+  RectangleStroke scaledCopy(double scale, Offset anchor) => RectangleStroke(
+    color: color,
+    pressureEnabled: pressureEnabled,
+    options: options.copyWith(size: options.size * scale),
+    pageIndex: pageIndex,
+    page: page,
+    toolId: toolId,
+    rect: scaleRect(rect, anchor: anchor, scale: scale),
+  )..style = style;
 }

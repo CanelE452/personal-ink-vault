@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/components/ink_ui/editor_toolbar/toolbar_customize_sheet.dart';
-import 'package:saber/components/kit/kit_text.dart';
 import 'package:saber/components/kit/kit_tokens.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/prefs.dart';
@@ -50,7 +49,8 @@ void main() {
 
   testWidgets('the rows, the count and the default switches', (tester) async {
     await pumpSheet(tester);
-    // values §14-5: 340 × 477.1, 44 under the page's top
+    // values §14-5: 340 × 433.1 (477.1 with 「모양」's row), 44 under the
+    // page's top
     final panel = tester.getRect(
       find.bySemanticsLabel('도구 막대 사용자화').first,
     );
@@ -64,13 +64,14 @@ void main() {
     expect(caption.height % 16, 0);
     expect(
       panel.height - (caption.height - 16),
-      moreOrLessEquals(477.1, epsilon: .5),
+      moreOrLessEquals(433.1, epsilon: .5),
     );
     expect(find.text('도구 막대 사용자화'), findsOneWidget);
     expect(find.text('막대에 둘 도구'), findsOneWidget);
-    expect(find.text('6 / 6'), findsOneWidget);
+    expect(find.text('5 / 6'), findsOneWidget);
     expect(find.text('1개 이상 6개 이하입니다. 나머지는 더 보기 안에 있습니다.'), findsOneWidget);
-    final names = ['올가미', '펜', '지우개', '텍스트', '모양', '사진', '레이저 펜'];
+    final names = ['올가미', '펜', '지우개', '텍스트', '사진', '레이저 펜'];
+    expect(find.text('모양'), findsNothing);
     final ys = [
       for (final name in names) tester.getCenter(find.text(name)).dy,
     ];
@@ -80,37 +81,24 @@ void main() {
     expect(find.byType(Switch), findsNothing, reason: 'kit switches only');
   });
 
-  testWidgets('a seventh tool is refused with a red line', (tester) async {
+  // Task 15b: with 「모양」 gone there are six tools, so the seventh refusal
+  // (its red line) cannot be reached until the emoji tool comes
+  testWidgets('turning the laser pen on fills the bar to 6 / 6', (
+    tester,
+  ) async {
     await pumpSheet(tester);
     await tester.tap(switchOf('레이저 펜'));
     await tester.pump();
-    expect(find.text(tooMany), findsOneWidget);
-    // its line keeps 12 x 1.4 whatever fonts draw it (values §14-5: 507.9)
-    expect(
-      find.ancestor(of: find.text(tooMany), matching: find.byType(KitText)),
-      findsOneWidget,
-    );
-    expect(stows.editorToolbarTools.value, isEmpty, reason: 'nothing saved');
-    final count = tester.widget<Text>(find.text('6 / 6'));
-    expect(count.style?.color, KitTokens.danger, reason: 'red when refused');
-    expect(count.style?.fontWeight, FontWeight.w600);
-
-    // switching one off clears the line and saves at once
-    await tester.tap(switchOf('펜'));
-    await tester.pump();
     expect(find.text(tooMany), findsNothing);
-    expect(
-      tester.widget<Text>(find.text('5 / 6')).style?.color,
-      isNot(KitTokens.danger),
-    );
+    final count = tester.widget<Text>(find.text('6 / 6'));
+    expect(count.style?.color, isNot(KitTokens.danger));
     expect(stows.editorToolbarTools.value, [
       'lasso',
-      '!pen',
+      'pen',
       'eraser',
       'text',
-      'shapes',
       'image',
-      '!laser',
+      'laser',
     ]);
   });
 
@@ -120,7 +108,6 @@ void main() {
       'pen',
       '!eraser',
       '!text',
-      '!shapes',
       '!image',
       '!laser',
     ];
@@ -142,7 +129,6 @@ void main() {
       'pen',
       'eraser',
       'text',
-      'shapes',
       'image',
       '!laser',
     ]);
@@ -154,7 +140,7 @@ void main() {
   ) async {
     stows.pageToolbarLayout.value = const ['!select', 'photo'];
     await pumpSheet(tester);
-    expect(find.text('5 / 6'), findsOneWidget);
+    expect(find.text('4 / 6'), findsOneWidget);
     expect(
       tester.getCenter(find.text('사진')).dy,
       lessThan(tester.getCenter(find.text('펜')).dy),

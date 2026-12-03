@@ -354,7 +354,11 @@ void main() {
       actions.run(AppActionIds.clearPage, tester.element(find.byType(Editor))),
       isTrue,
     );
-    await tester.pump();
+    // it asks first (Task 19 of the pen engine stage)
+    await tester.pumpAndSettle();
+    expect(page.strokes, hasLength(2));
+    await tester.tap(find.byKey(const ValueKey('eraser-clear-page-confirm')));
+    await tester.pumpAndSettle();
     expect(page.strokes, isEmpty);
     editor.undo();
     await tester.pump();

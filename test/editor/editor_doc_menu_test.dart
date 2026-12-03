@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_quill/flutter_quill.dart'
     show FlutterQuillLocalizations, QuillEditor;
 import 'package:flutter_test/flutter_test.dart';
@@ -526,6 +527,7 @@ void main() {
     const changing = [
       AppActionIds.toolText,
       AppActionIds.clearPage,
+      AppActionIds.selectiveErase,
       AppActionIds.pageDuplicate,
       AppActionIds.templateChange,
       AppActionIds.insertPage,
@@ -585,5 +587,102 @@ void main() {
       findsOneWidget,
     );
     await tester.pumpAndSettle(const Duration(seconds: 3));
+  });
+
+  testWidgets('clearPage run by its id, with no menu or window around it, '
+      'asks the same question', (tester) async {
+    final editor = await mountEditor(tester);
+    await drawStroke(tester, editor);
+    expect(strokes(editor), 1);
+    final context = tester.element(find.byType(Editor));
+    final confirm = find.byKey(const ValueKey('eraser-clear-page-confirm'));
+    final cancel = find.byKey(const ValueKey('eraser-clear-page-cancel'));
+
+    // as any caller runs it: by its id, with no menu or window around it
+    expect(editor.actions.run(AppActionIds.clearPage, context), isTrue);
+    await tester.pumpAndSettle();
+    expect(confirm, findsOneWidget);
+    expect(strokes(editor), 1, reason: 'nothing before the answer');
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    expect(strokes(editor), 1);
+
+    editor.actions.run(AppActionIds.clearPage, context);
+    await tester.pumpAndSettle();
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(strokes(editor), 0);
+    expect(editor.side.notice.notice?.text, '쪽을 비웠습니다');
+    expect(editor.side.notice.notice?.action, '되돌리기');
+    editor.undo();
+    await tester.pumpAndSettle();
+    expect(strokes(editor), 1);
+
+    // locked, neither the question nor a change
+    await menuRow(tester, '읽기 전용');
+    for (final id in [AppActionIds.clearPage, AppActionIds.selectiveErase]) {
+      expect(editor.actions.run(id, context), isFalse, reason: id);
+      await tester.pumpAndSettle();
+      expect(confirm, findsNothing, reason: id);
+      expect(strokes(editor), 1, reason: id);
+    }
+    editor.cancelAutosaveAndMarkSaved();
+  });
+
+  testWidgets('쪽 비우기 reached with keys asks too: Tab to the ⋯ row, Enter, '
+      'Esc', (tester) async {
+    // no key of its own (appShortcutKeys has none): the keyboard reaches it
+    // through the ⋯ menu's rows
+    final editor = await mountEditor(tester);
+    await drawStroke(tester, editor);
+    final confirm = find.byKey(const ValueKey('eraser-clear-page-confirm'));
+    final row = find.byKey(const ValueKey('editor-doc-clearPage'));
+    await openMenu(tester);
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    bool onRow() {
+      final focused = FocusManager.instance.primaryFocus?.context;
+      return focused != null &&
+          find
+              .ancestor(
+                of: find.byElementPredicate((e) => e == focused),
+                matching: row,
+              )
+              .evaluate()
+              .isNotEmpty;
+    }
+
+    for (var i = 0; i < 60 && !onRow(); i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    expect(onRow(), isTrue, reason: 'Tab reaches the 쪽 비우기 row');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(confirm, findsOneWidget);
+    expect(strokes(editor), 1, reason: 'nothing before the answer');
+    // Esc is 「취소」
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(confirm, findsNothing);
+    expect(strokes(editor), 1);
+    expect(editor.side.notice.notice?.text, isNot('쪽을 비웠습니다'));
+    editor.cancelAutosaveAndMarkSaved();
+  });
+
+  testWidgets('the doc menu has no 골라서 지우기 row', (tester) async {
+    final editor = await mountEditor(tester);
+    // the eraser window's 「켠 대상 지우기」 runs it
+    expect(editor.actions.has(AppActionIds.selectiveErase), isTrue);
+    await openMenu(tester);
+    await tester.ensureVisible(find.text('쪽 비우기'));
+    await tester.pumpAndSettle();
+    expect(find.text('골라서 지우기'), findsNothing);
+    expect(find.text('켠 대상 지우기'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('editor-doc-selectiveErase')),
+      findsNothing,
+    );
+    expect(find.text('쪽 비우기'), findsOneWidget);
   });
 }

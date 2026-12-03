@@ -213,10 +213,23 @@ class Stows {
 
   /// What the eraser rubs out (its advanced settings' 「지울 대상」), by
   /// name; read through EraserTargets (tools/eraser_targets.dart). Empty until
-  /// first changed: [eraseHighlighterOnly] decides until then. A kept value
-  /// that is not a list of names reads as unknown names (all four).
+  /// first changed: [eraseHighlighterOnly] decides until then (empty while
+  /// [eraserObjectTargets] is not: no stroke kind). A kept value that is not
+  /// a list of names reads as unknown names (all four stroke kinds).
   final eraserTargets = PlainStow(
     'eraserTargets',
+    <String>[],
+    codec: const NameListCodec(),
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// The things on a page the eraser rubs out besides strokes (「지울 대상」
+  /// 사진 · 글상자), by name; read through EraserTargets with
+  /// [eraserTargets]. Empty: none, as each starts off. A name nobody knows
+  /// is skipped. Write it only through EraserTargets.set: with this list not
+  /// empty, an empty [eraserTargets] reads as no stroke kind.
+  final eraserObjectTargets = PlainStow(
+    'eraserObjectTargets',
     <String>[],
     codec: const NameListCodec(),
     volatile: !_isOnMainIsolate,
@@ -343,6 +356,22 @@ class Stows {
   );
   final selectImages = PlainStow(
     'selectImages',
+    true,
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Whether the lasso picks up text boxes (글상자).
+  final selectTextBoxes = PlainStow(
+    'selectTextBoxes',
+    true,
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// 객체 정렬 (the document ⋯ switch): a moved lasso selection or text box
+  /// snaps to the edges and centres of the other things and to the page
+  /// centre, with guides.
+  final objectAlignment = PlainStow(
+    'objectAlignment',
     true,
     volatile: !_isOnMainIsolate,
   );

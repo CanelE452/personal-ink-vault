@@ -141,6 +141,22 @@ extension _EditorActions on EditorState {
         enabled: writable,
         run: (_) => unawaited(paste()),
       ),
+      // lasso ⋯: the app's clipboard and the system's (Task 23)
+      AppAction(
+        id: AppActionIds.cutSelection,
+        label: '자르기',
+        icon: KitIconName.scissors,
+        enabled: selected,
+        run: (_) => unawaited(_copySelection(cut: true)),
+      ),
+      AppAction(
+        id: AppActionIds.copySelection,
+        label: '복사하기',
+        icon: KitIconName.copy2,
+        // a read-only note can be copied from
+        enabled: tool is Select && tool.doneSelecting,
+        run: (_) => unawaited(_copySelection()),
+      ),
       AppAction(
         id: AppActionIds.duplicateSelection,
         label: '복제',
@@ -154,6 +170,48 @@ extension _EditorActions on EditorState {
         icon: KitIconName.trash,
         enabled: selected,
         run: (_) => _deleteSelection(),
+      ),
+      // lasso ⋯ 「크기 바꾸기」: the handles show; a drag of one scales
+      // (_resizeSelection)
+      AppAction(
+        id: AppActionIds.resizeSelection,
+        label: '크기 바꾸기',
+        icon: KitIconName.resize,
+        enabled: selected,
+        run: (_) => _showResizeHandles(),
+      ),
+      // lasso ⋯ 「화면 캡처」: the region and its bar show (_startCapture);
+      // a read-only note can be captured
+      AppAction(
+        id: AppActionIds.captureSelection,
+        label: '화면 캡처',
+        icon: KitIconName.screenshot,
+        enabled: tool is Select && tool.doneSelecting,
+        run: (_) => _startCapture(),
+      ),
+      // lasso ⋯ 「글자로 바꾸기」: the strokes become a text box (dimmed on a
+      // device without a handwriting engine)
+      AppAction(
+        id: AppActionIds.selectionToText,
+        label: '글자로 바꾸기',
+        icon: KitIconName.toText,
+        enabled: strokesSelected && !_textEngineGone,
+        run: (_) => unawaited(_selectionToText()),
+      ),
+      // lasso ⋯ top row: over or under the rest of the page, one undo step
+      AppAction(
+        id: AppActionIds.bringToFront,
+        label: '맨 앞으로',
+        icon: KitIconName.layerUp,
+        enabled: selected,
+        run: (_) => _restackSelection(bringToFront),
+      ),
+      AppAction(
+        id: AppActionIds.sendToBack,
+        label: '맨 뒤로',
+        icon: KitIconName.layerDown,
+        enabled: selected,
+        run: (_) => _restackSelection(sendToBack),
       ),
       AppAction(
         id: AppActionIds.recolorSelection,
@@ -246,13 +304,33 @@ extension _EditorActions on EditorState {
         checked: _eyedropping,
         run: (_) => _toggleEyedropper(),
       ),
-      // the eraser's 「고급 설정」 asks first, then runs it
+      // from the eraser's 「고급 설정」, ⋯ or a key: it asks first
       AppAction(
         id: AppActionIds.clearPage,
         label: '쪽 비우기',
         icon: KitIconName.delPage,
         enabled: writable,
-        run: (_) => clearPage(currentPageIndex),
+        run: (_) => unawaited(_clearPageAsking(currentPageIndex)),
+      ),
+      // the eraser's 「켠 대상 지우기」: no question, 「되돌리기」 after
+      AppAction(
+        id: AppActionIds.selectiveErase,
+        label: '켠 대상 지우기',
+        icon: KitIconName.delItems,
+        enabled: writable,
+        run: (_) => _eraseTargets(),
+      ),
+      // ⋯ 「객체 정렬」: a moved selection or box snaps to the other things
+      // and the page centre (a view setting: a read-only note too)
+      AppAction(
+        id: AppActionIds.alignObjects,
+        label: '객체 정렬',
+        icon: KitIconName.objAlign,
+        checked: stows.objectAlignment.value,
+        run: (_) {
+          stows.objectAlignment.value = !stows.objectAlignment.value;
+          _setState();
+        },
       ),
       AppAction(
         id: AppActionIds.toolbarCustomize,
@@ -506,62 +584,91 @@ extension _EditorActions on EditorState {
   void _leaveTextBox() {
     final hadKeys = _editorFocus.hasFocus;
     for (final page in coreInfo.pages) {
-      final text = page.quill.controller;
-      // Quietly: flutter_quill rebuilds a text box that changed, and one
-      // losing the focus while it waits to rebuild asks for it again.
-      text.ignoreFocusOnTextChange = true;
-      text.moveCursorToPosition(text.selection.extentOffset);
-      text.ignoreFocusOnTextChange = false;
-      page.quill.focusNode.unfocus();
+      // the page text and its boxes
+      for (final quill in [page.quill, for (final b in page.textBoxes) b.quill]) {
+        final text = quill.controller;
+        // Quietly: flutter_quill rebuilds a text box that changed, and one
+        // losing the focus while it waits to rebuild asks for it again.
+        text.ignoreFocusOnTextChange = true;
+        text.moveCursorToPosition(text.selection.extentOffset);
+        text.ignoreFocusOnTextChange = false;
+        quill.focusNode.unfocus();
+      }
     }
     if (hadKeys) _editorFocus.requestFocus();
   }
 
-  /// Copies the lassoed strokes and pictures a little to the side and
-  /// lassoes the copies, as one undo step.
+  /// Copies the lassoed strokes, pictures and text boxes a little to the
+  /// side and lassoes the copies, as one undo step. A lasso holding nothing
+  /// copies nothing and records nothing.
   void _duplicateSelection() {
     final select = currentTool;
     if (select is! Select || !select.doneSelecting) return;
+    if (select.selectResult.isEmpty) return;
 
     final page = coreInfo.pages[select.selectResult.pageIndex];
     final strokes = select.selectResult.strokes;
     final images = select.selectResult.images;
+    final before = pageInkOf(page);
 
-    const duplicationFeedbackOffset = Offset(25, -25);
+    const duplicationFeedbackOffset = copyNudge;
 
     final duplicatedStrokes = strokes.map((stroke) {
       return stroke.copy()..shift(duplicationFeedbackOffset);
     }).toList();
 
     final duplicatedImages = images.map((image) {
-      return image.copy()
-        ..id = coreInfo.nextImageId++
-        ..dstRect.shift(duplicationFeedbackOffset);
+      final copy = image.copy()..id = coreInfo.nextImageId++;
+      return copy..dstRect = copy.dstRect.shift(duplicationFeedbackOffset);
     }).toList();
+
+    // each copy a box of its own (its own id and text)
+    final duplicatedBoxes = [
+      for (final box in select.selectResult.textBoxes)
+        box.copyWith(newIdentity: true)..shiftBy(
+          .fromLTRB(
+            duplicationFeedbackOffset.dx,
+            duplicationFeedbackOffset.dy,
+            duplicationFeedbackOffset.dx,
+            duplicationFeedbackOffset.dy,
+          ),
+        ),
+    ];
 
     page.strokes.addAll(duplicatedStrokes);
     page.images.addAll(duplicatedImages);
+    page.textBoxes.addAll(duplicatedBoxes);
 
     select.selectResult = select.selectResult.copyWith(
       strokes: duplicatedStrokes,
       images: duplicatedImages,
+      textBoxes: duplicatedBoxes,
       path: select.selectResult.path.shift(duplicationFeedbackOffset),
     );
 
-    history.recordChange(
-      EditorHistoryItem(
-        type: .draw,
-        pageIndex: select.selectResult.pageIndex,
-        strokes: duplicatedStrokes,
-        images: duplicatedImages,
-        page: page,
-      ),
-    );
+    // a swap, so the new boxes are heard (PageList.onTextBoxAdded)
+    pageList.recordReplace([(page: page, swap: InkSwap.since(before, page))]);
     autosaveAfterDelay();
     _setState();
   }
 
-  /// Removes the lassoed strokes and pictures, as one undo step.
+  /// Puts the lassoed strokes, pictures and text boxes over (or under) the
+  /// rest of the page by [restack] ([bringToFront], [sendToBack]), as one
+  /// undo step. The lasso keeps holding them.
+  void _restackSelection(
+    InkSwap Function(EditorPage page, SelectResult picked) restack,
+  ) {
+    final select = currentTool;
+    if (select is! Select || !select.doneSelecting) return;
+    final page = coreInfo.pages[select.selectResult.pageIndex];
+    final swap = restack(page, select.selectResult);
+    if (!pageList.recordReplace([(page: page, swap: swap)])) return;
+    autosaveAfterDelay();
+    _setState();
+  }
+
+  /// Removes the lassoed strokes, pictures and text boxes, as one undo
+  /// step.
   void _deleteSelection() {
     final select = currentTool;
     if (select is! Select || !select.doneSelecting) return;
@@ -579,6 +686,10 @@ extension _EditorActions on EditorState {
         for (final image in select.selectResult.images)
           (page.images.indexOf(image), image),
       ],
+      removedTextBoxes: [
+        for (final box in select.selectResult.textBoxes)
+          (page.textBoxes.indexOf(box), box),
+      ],
     );
 
     for (final (_, stroke) in swap.removedStrokes) {
@@ -586,6 +697,9 @@ extension _EditorActions on EditorState {
     }
     for (final (_, image) in swap.removedImages) {
       page.images.remove(image);
+    }
+    for (final (_, box) in swap.removedTextBoxes) {
+      page.textBoxes.remove(box);
     }
 
     select.unselect();
@@ -600,7 +714,14 @@ extension _EditorActions on EditorState {
   /// lassoed strokes build the editor again: the pen's windows follow
   /// [_ink]'s tool state.
   void _setColor(Color color) {
-    updateColorBar(color);
+    // the floating bar's highlighter dots are fixed colours: they stay out of
+    // the recent colours the pen dots show (Task 15b fix 3)
+    final barHighlighterDot =
+        currentTool is Highlighter &&
+        KitTokens.floatingBarHighlighterColors.contains(
+          color.withValues(alpha: 1),
+        );
+    if (!barHighlighterDot) updateColorBar(color);
 
     // setColor also keeps the colour for the next pen of that kind.
     if (currentTool is Highlighter) {

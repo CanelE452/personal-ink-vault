@@ -43,6 +43,145 @@ abstract final class KitTokens {
   static const selBarDivider = Color(0xffd6d6db);
   static const selBarDividerHeight = 28.0;
 
+  // What is chosen on the page (preview 12th draft 1-f, value table line
+  // 4948, CSS `.r2sel` line 4819): a dashed 1.5 #2f6ae0 line, 8 off what a
+  // lasso holds; Chrome dashes it 3 on, 1.5 off (measured at 2x)
+  static const selectionInk = Color(0xff2f6ae0);
+  static const selectionDash = 1.5;
+  static const selectionDashOn = selectionDash * 2;
+  static const selectionDashOff = selectionDash;
+  static const selectionGap = 8.0;
+  // How far a copy goes from where its original is (복제, a second paste),
+  // in the note's units, in the editor and the infinite note
+  static const copyNudge = Offset(25, -25);
+  // the width or size pill (`.r2pill`, line 4831): 28 high, round, 10 in,
+  // white 600 12.5 with even digits; a text box's 14 under the box (5377)
+  static const selectionPillHeight = 28.0;
+  static const selectionPillFill = Color.fromRGBO(32, 34, 38, .86);
+  static const selectionPillPadding = 10.0;
+  static const selectionPillInk = Color(0xffffffff);
+  static const selectionPillTextSize = 12.5;
+  static const textBoxPillDrop = 14.0;
+
+  // The text box's frame (line 5376): 2 off the box, corners 4. Its move
+  // handle (`.r2mv`, line 4825): a white circle 32 with a 1.5 ring, its top
+  // 44 over the frame, the move icon 18 drawn 1.6, a 1.5 x 11 stem down to
+  // the frame, `0 2px 6px rgba(20,32,50,.25)`. Its width handles (`.r2w`,
+  // line 4823): 10 x 30 at the middle of each side, corners 5, white, a 2
+  // ring, `0 1px 4px rgba(20,32,50,.3)`. Each is pressed over 44 x 44
+  // ([selBarButton]). The box is never narrower than 120 on screen.
+  static const textBoxFrameGap = 2.0;
+  static const selectionFrameRadius = 4.0;
+  static const selectionHandleFill = Color(0xffffffff);
+  static const textBoxMoveHandle = 32.0;
+  static const textBoxMoveRise = 44.0;
+  static const textBoxMoveIcon = 18.0;
+  static const textBoxMoveIconStroke = 1.6 * 24 / textBoxMoveIcon;
+  static const textBoxMoveStem = 11.0;
+  static const textBoxMoveShadow = [
+    BoxShadow(
+      color: Color.fromRGBO(20, 32, 50, .25),
+      offset: Offset(0, 2),
+      blurRadius: (6 / 2 - 0.5) / 0.57735,
+    ),
+    BoxShadow(color: selectionInk, spreadRadius: selectionDash),
+  ];
+  static const textBoxWidthHandle = Size(10, 30);
+  static const textBoxWidthHandleRadius = 5.0;
+  static const textBoxWidthShadow = [
+    BoxShadow(
+      color: Color.fromRGBO(20, 32, 50, .3),
+      offset: Offset(0, 1),
+      blurRadius: (4 / 2 - 0.5) / 0.57735,
+    ),
+    BoxShadow(color: selectionInk, spreadRadius: 2),
+  ];
+  static const textBoxMinWidth = 120.0;
+  // The box's text (`.r2txt`, line 4818) sits 6 down and 8 in on the
+  // preview's page 586 wide: in the units of the app's page, 1000 wide. A
+  // new box is as wide as the preview's (280 of 586) share of its page.
+  static const textBoxPadding = EdgeInsets.symmetric(
+    horizontal: 8 * 1000 / 586,
+    vertical: 6 * 1000 / 586,
+  );
+  static const textBoxNewWidthShare = 280 / 586;
+  // The narrowest box, [textBoxMinWidth] of the preview's page 586 wide, as
+  // the same share of the app's page (whatever the zoom).
+  static const textBoxMinWidthShare = textBoxMinWidth / 586;
+  // The lasso's resize handles (`.r2h`, line 4821; value table 「모서리
+  // 손잡이」): white circles 16 with a 2 ring and `0 1px 4px
+  // rgba(20,32,50,.3)`, as the text box's width handles, centred on the
+  // corners of the dashed frame inside its line ([selectionGap] off what is
+  // chosen, corners [selectionFrameRadius] as `.r2sel`), each pressed over
+  // 44 x 44 ([selBarButton]). While a corner is dragged the scale pill
+  // stands over the middle, its top 40 over the frame (line 5372).
+  static const resizeHandle = 16.0;
+  static const resizeHandleShadow = textBoxWidthShadow;
+  static const resizePillRise = 40.0;
+  // 객체 정렬 (value table 「안내선」, `.r2g` line 4829, `snapBox` line
+  // 5351): a lassoed thing or a text box moved within 6 on screen of a line
+  // snaps to it; its guide is 1 #e0457b and runs 12 past the two things it
+  // lines up (a page centre's runs across the page)
+  static const alignSnapDistance = 6.0;
+  static const alignGuide = Color(0xffe0457b);
+  static const alignGuideWidth = 1.0;
+  static const alignGuideOverhang = 12.0;
+  // 화면 캡처 (12th draft 1-f, `.r2cap` lines 4832-4839): the region starts
+  // 16 round what the lasso holds (line 5426), clear inside a 2 white ring,
+  // corners 2, the rest darkened by #141a24 at .44. A white mark on each
+  // corner: an L 22 long (an 18 content box and its 4 border) and 4 wide,
+  // corners 3, its outside corner 6 out of the region's, in a box 22 a side
+  // pressed over 44 x 44 ([selBarButton]). A corner moves its two sides
+  // alone, no side under 60 (line 5498); a drag inside moves the region,
+  // kept on what shows of the page (line 5493).
+  static const captureGap = 16.0;
+  static const captureRadius = 2.0;
+  static const captureRing = 2.0;
+  static const captureRingColor = Color(0xffffffff);
+  static const captureDim = Color.fromRGBO(20, 26, 36, .44);
+  static const captureCornerBox = 22.0;
+  static const captureCornerOut = 6.0;
+  static const captureCornerLength = 22.0;
+  static const captureCornerWidth = 4.0;
+  static const captureCornerRadius = 3.0;
+  static const captureCornerColor = Color(0xffffffff);
+  static const captureMinSide = 60.0;
+  // Its bar (`.r2cbar` lines 4840-4846): [selBarBg], corners 18, 5 in,
+  // buttons 2 apart, `0 12px 28px -12px rgba(0,0,0,.45), 0 0 0 .5px
+  // rgba(0,0,0,.07)`. Each button 62 x 56, corners 12, #e3e3e7 under the
+  // mouse: its icon 24 drawn 1.9 over its name (500 11.5, [selBarInk]) 3
+  // under it. Then a 1 x 30 #d6d6db line 3 off each side and 닫기 44 wide.
+  // It stands 14 under the region; where that leaves less than 40 at the
+  // area's foot, 14 over it; where that leaves less than 8 at the top, 12 up
+  // inside the region's foot (kept 8 off the area's edges); 8 off the sides
+  // (`placeCbar`, line 5386).
+  static const captureBarRadius = 18.0;
+  static const captureBarPadding = 5.0;
+  static const captureBarGap = 2.0;
+  static const captureBarShadow = [
+    BoxShadow(
+      color: Color.fromRGBO(0, 0, 0, .45),
+      offset: Offset(0, 12),
+      blurRadius: (28 / 2 - 0.5) / 0.57735,
+      spreadRadius: -12,
+    ),
+    BoxShadow(color: Color.fromRGBO(0, 0, 0, 0.07), spreadRadius: 0.5),
+  ];
+  static const captureButton = Size(62, 56);
+  static const captureButtonRadius = 12.0;
+  static const captureCloseWidth = 44.0;
+  static const captureIconSize = 24.0;
+  static const captureIconStroke = 1.9 * 24 / captureIconSize;
+  static const captureLabelSize = 11.5;
+  static const captureLabelGap = 3.0;
+  static const captureLineWidth = 1.0;
+  static const captureLineHeight = 30.0;
+  static const captureLineMargin = 3.0;
+  static const captureBarDrop = 14.0;
+  static const captureBarFoot = 40.0;
+  static const captureBarEdge = 8.0;
+  static const captureBarInside = 12.0;
+
   // Menu
   static const menuInk = Color(0xff1b2231);
   static const menuSub = Color(0xff646c79); // `--k-sub`, line 446; 5.30:1
@@ -361,6 +500,17 @@ abstract final class KitTokens {
     Color(0xff2f80ed),
     Color(0xffffffff),
     Color(0xffe5484d),
+  ];
+  // The four dots with a highlighter in hand in the editor (preview 1-g
+  // COL.hl, next-batch-preview.html line 5627; ruling Task 15b 2026-12-02):
+  // the app's own default highlighter colour (`lastHighlighterColor`,
+  // StarNote's, opaque) where the preview has its #f7d708, then the
+  // preview's three
+  static const floatingBarHighlighterColors = [
+    Color(0xffffe60f),
+    Color(0xfff29a86),
+    Color(0xff8fd694),
+    Color(0xff86b2ff),
   ];
   // A window opened from the bar starts at its button, 8 under the bar, or
   // 20 beside it upright: where the preview opens the pen panel (line 2418,
@@ -896,6 +1046,14 @@ abstract final class KitTokens {
   // `.kmenu .it.ps` (lines 502-504): a row with a line under its name
   static const objMenuNotePadV = 8.0;
   static const objMenuNoteGap = 2.0;
+  // `.kmenu .top` (lines 491-492, as Edge lays it out: the rule pads the
+  // icon's own span too): cells sharing the width over the first group, the
+  // 26 icon 20 down (10 + 10), the 11 name 11 under it (8 + the gap 3) on a
+  // 1.35 line, 8 under the name; icon and name #141416
+  static const objMenuTopIconTop = 20.0;
+  static const objMenuTopNameGap = 11.0;
+  static const objMenuTopBottom = 8.0;
+  static const objMenuTopFontSize = 11.0;
   // `0 16px 36px -16px rgba(20,32,50,.45), 0 0 0 1px rgba(20,32,50,.06)`
   static const objMenuShadow = [
     BoxShadow(
@@ -1079,6 +1237,34 @@ abstract final class KitTokens {
   static const eraserSizeCheckerSquare = 3.0;
   static const eraserSizeRingGap = 2.0;
   static const eraserSizeRingWidth = 2.0;
+  // 「고급 설정」 at the pen engine stage (12th draft 1-f, `#penfig12`; the
+  // window itself is the 10th draft's: [penPanelWidth] 300, [penPanelRadius]
+  // 18, [menuBg] #f6f6f7, [toolRowHeight] 44). `.r2row .n`: each row's count
+  // in 12 `--k-sub` before its switch. `.r2btns`: padding 8 12 4, 8 apart;
+  // `.r2bt` 44 high, padding 0 12, corner 12, white, a 1 #e1e3e8 line
+  // inside, 600 14 on 1; 「쪽 비우기」 in `--k-red` ([danger]); off at .4.
+  // `.r2dim`: the clear-page question's dim, rgba(20,26,36,.28)
+  static const eraserCountSize = 12.0;
+  static const eraserCountInk = menuSub;
+  static const eraserButtonsPadding = EdgeInsets.fromLTRB(12, 8, 12, 4);
+  static const eraserButtonsGap = 8.0;
+  static const eraserButtonHeight = 44.0;
+  static const eraserButtonPadH = 12.0;
+  static const eraserButtonRadius = 12.0;
+  static const eraserButtonBg = Color(0xffffffff);
+  static const eraserButtonEdge = Color(0xffe1e3e8);
+  static const eraserButtonEdgeWidth = 1.0;
+  static const eraserButtonTextSize = 14.0;
+  static const eraserButtonOffOpacity = 0.4;
+  static const clearPageScrim = Color.fromRGBO(20, 26, 36, .28);
+  // The clear-page question (`#penfig12` `.r1o.r2cf`): the title's padding
+  // 16 16 4 (`.r1o .ttl`), the note's 2 16 12 (`.r2cf .r2help`, 12 on 1.45),
+  // rows of 44 with their 1 line on top (`.r2cfrow`), the last one ending
+  // the window (`.r1in` padding-bottom 0).
+  static const clearPageTitlePadBottom = 4.0;
+  static const clearPageNotePadTop = 2.0;
+  static const clearPageNotePadBottom = 12.0;
+  static const clearPagePadBottom = 0.0;
 
   // The tab row of the 9th draft c (`#c9tabs`; CSS `.tabs`, lines 90-95 of
   // the 2026-11-18 preview): home · the tabs (⌄ on the open one, × on
@@ -1733,4 +1919,54 @@ abstract final class KitTokens {
   static const addPageRowHeight = 44.0;
   static const addPageRowUnderLine = addPageRowHeight - menuLineWidth;
   static const addPageRowTextSize = 14.0;
+
+  // 「글자로 바꾸기」 window (stage 2 Task 25; preview `plConvert`, line 3296:
+  // `.kpanel` 340 wide, `.kdh` header, `.knote`, `.kpad.kchips`). Our choice:
+  // the lasso's window has no language switch, text field or save action,
+  // only the readings to pick from.
+  // The thin line under the header while a handwriting model downloads: the
+  // calendar's `bottom` strip, 3 high (calendar_page.dart).
+  static const modelStripHeight = 3.0;
+  // `.plprog` background, line 398 (its bar is `--k-blue`, [accent])
+  static const modelStripTrack = Color(0xffdfe7fb);
+  static const toTextWidth = 340.0; // `plConvert` panel, line 3296
+  static const toTextTop = 40.0; // `.pmscrim` padding-top, line 3635
+  static const toTextScrim = Color.fromRGBO(20, 32, 50, .24); // `.pmscrim`
+  static const toTextHeaderHeight = 52.0; // `.kdh`, line 406
+  static const toTextHeaderPad = EdgeInsets.fromLTRB(6, 0, 8, 0); // `.kdh`
+  static const toTextCloseSize = 40.0; // `.kdh .x`
+  static const toTextCloseIconSize = 22.0; // `.kz .kdh .x svg.ic`
+  static const toTextCloseIconStroke = 1.4875 * 24 / 22;
+  static const toTextTitleSize = 15.0; // `.kdh b` 600 15/1.3
+  static const toTextTitleHeight = 1.3;
+  static const toTextChipsPad = EdgeInsets.fromLTRB(14, 0, 14, 12); // `.kpad`
+  static const toTextChipGap = 6.0; // `.kchips`, line 532
+  static const toTextChipHeight = 32.0; // `.kpad.kchips .kchip`
+  static const toTextChipPadH = 13.0;
+  static const toTextChipRadius = 16.0;
+  static const toTextChipSize = 13.0;
+  static const toTextChipBg = Color(0xfff3f4f6); // `.kchip`, line 533
+  static const toTextChipInk = Color(0xff454b56);
+  static const toTextChipOnInk = Color(0xffffffff); // `.kchip.on`
+
+  // The infinite note's page (stage 2 Task 27, the values it has always
+  // drawn with): the paper, its dot grid every [infiniteDotSpacing] of the
+  // note (doubled while closer than [infiniteDotMinSpacing] on screen), and
+  // the lasso's loop (what it holds has the editor's frame, [selectionInk]).
+  static const infinitePaper = Color(0xfffffbed);
+  static const infiniteDot = Color(0xffd4d8c8);
+  static const infiniteDotRadius = .65;
+  static const infiniteDotSpacing = 40.0;
+  static const infiniteDotMinSpacing = 18.0;
+  static const infiniteSelection = Color(0xff237d82);
+  static const infiniteSelectionLine = 1.3;
+  // Its pictures (stage 2 Task 28): 화면 캡처 at the screen's pixels, 2 to 4
+  // a unit as the editor's; the lasso's copy for other apps at 2 a unit as
+  // the editor's. Neither is wider or taller than [infinitePictureMaxSide]
+  // pixels: zoomed far out a pick spans tens of thousands of units, and its
+  // picture takes fewer pixels a unit then.
+  static const infiniteCaptureRatioMin = 2.0;
+  static const infiniteCaptureRatioMax = 4.0;
+  static const infiniteCopyRatio = 2.0;
+  static const infinitePictureMaxSide = 4096;
 }

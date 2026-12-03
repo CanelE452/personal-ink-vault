@@ -168,12 +168,13 @@ void main() {
     expect(bar, findsNothing);
     expect(editor.currentTool, isA<Eraser>(), reason: 'still the eraser');
 
-    await tester.tap(tool('shapes'));
+    await tester.tap(tool('text'));
     await tester.pumpAndSettle();
     expect(bar, findsNothing);
   });
 
-  testWidgets('pen button brings back the last ink tool', (tester) async {
+  testWidgets("pen button brings back the last ink tool; then the bar's pen "
+      'slot brings back the pen after the shape pen', (tester) async {
     final editor = await mountEditor(tester);
     final actions = tester
         .widget<AppActionScope>(find.byType(AppActionScope))
@@ -191,14 +192,18 @@ void main() {
 
     actions.run(AppActionIds.toolPen, tester.element(find.byType(Editor)));
     await tester.pump();
-    // the highlighter was in hand; take the fine-nib pen from the bar
-    await tester.tap(find.byKey(const ValueKey('floating-bar-pen-fountain')));
+    // the highlighter was in hand; the bar's pen slot takes the last pen
+    final slotPen = find.byKey(const ValueKey('floating-bar-slot-pen'));
+    await tester.tap(slotPen);
     await tester.pumpAndSettle();
     final pen = editor.currentTool;
-    await tester.tap(tool('shapes'));
+    expect(pen, isNot(isA<Highlighter>()));
+    await tester.tap(find.byKey(const ValueKey('floating-bar-slot-shapes')));
     await tester.pumpAndSettle();
     expect(editor.currentTool, isA<ShapePen>());
-    await tester.tap(tool('pen'));
+    // the toolbar's pen button now only shows or hides the bar: the pen
+    // slot brings the pen back
+    await tester.tap(slotPen);
     await tester.pumpAndSettle();
     expect(editor.currentTool, same(pen), reason: 'not the shape pen');
   });
@@ -257,7 +262,7 @@ void main() {
     for (final (button, shows) in [
       ('editor-tools-more', find.text('막대에 없는 도구')),
       ('editor-doc-menu', find.text('쪽 배치')),
-      ('floating-bar-pen-fountain', find.byType(KitPenPanel)),
+      ('floating-bar-slot-pen', find.byType(KitPenPanel)),
       ('toolbar-quick-ink-widths', find.byKey(const ValueKey('floating-bar-widths'))),
       ('floating-bar-custom-colour', find.byKey(const ValueKey('floating-bar-colours'))),
     ]) {
@@ -279,7 +284,7 @@ void main() {
     'changing the colour in the pen panel builds the editor 0 times',
     (tester) async {
       final editor = await mountEditor(tester);
-      await tester.tap(find.byKey(const ValueKey('floating-bar-pen-fountain')));
+      await tester.tap(find.byKey(const ValueKey('floating-bar-slot-pen')));
       await tester.pumpAndSettle();
       expect(find.byType(KitPenPanel), findsOneWidget);
       final pen = editor.currentTool as Pen;
@@ -351,14 +356,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('도구 막대 사용자화'));
     await tester.pumpAndSettle();
-    expect(find.text('6 / 6'), findsOneWidget);
+    expect(find.text('5 / 6'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('펜 막대에 보이기'));
     await tester.pumpAndSettle();
     expect(tool('pen'), findsNothing);
     await tester.tap(find.text('닫기'));
     await tester.pumpAndSettle();
-    expect(find.text('6 / 6'), findsNothing);
     expect(find.text('5 / 6'), findsNothing);
+    expect(find.text('4 / 6'), findsNothing);
   });
 
   testWidgets('문서 정보 shows the name and the pages', (tester) async {
@@ -374,7 +379,7 @@ void main() {
   });
 
   testWidgets('at phone width the bars do not overflow', (tester) async {
-    // the pen's floating bar (474) slides along a 360 page
+    // the pen's floating bar (406) slides along a 360 page
     await mountEditor(tester, size: const Size(360, 640));
     expect(tester.takeException(), isNull);
     expect(

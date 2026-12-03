@@ -15,7 +15,9 @@ import 'package:saber/components/theming/dynamic_material_app.dart';
 import 'package:saber/data/app_profile.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
+import 'package:saber/data/imports/android_clipboard_bridge.dart';
 import 'package:saber/data/imports/android_shared_documents.dart';
+import 'package:saber/data/ink/ink_clipboard.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/sentry/sentry_init.dart';
@@ -198,6 +200,9 @@ class _AppState extends State<App> {
   AndroidSharedDocuments? _androidDocuments;
   AppLifecycleListener? _documentLifecycle;
 
+  /// The lasso's clipboard, one for every note and window of the app.
+  final _inkClipboard = InkClipboard(bridge: const AndroidClipboardBridge());
+
   @override
   void initState() {
     super.initState();
@@ -236,7 +241,13 @@ class _AppState extends State<App> {
 
   @override
   Widget build(BuildContext context) {
-    return DynamicMaterialApp(title: 'Personal Ink Vault', router: App._router);
+    return InkClipboardScope(
+      clipboard: _inkClipboard,
+      child: DynamicMaterialApp(
+        title: 'Personal Ink Vault',
+        router: App._router,
+      ),
+    );
   }
 
   @override
@@ -244,6 +255,7 @@ class _AppState extends State<App> {
     _documentLifecycle?.dispose();
     _androidDocuments?.dispose();
     _intentDataStreamSubscription?.cancel();
+    _inkClipboard.dispose();
     super.dispose();
   }
 }

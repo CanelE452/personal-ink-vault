@@ -2126,9 +2126,10 @@ class _StudyWorkspaceState extends State<StudyWorkspace>
       _scaffold.currentState?.closeDrawer();
       return;
     }
-    // a window over the note's page (the note window, 「도구 막대 사용자화」)
-    // closes before the note
+    // a window over the note's page (the note window, 「도구 막대 사용자화」,
+    // the infinite note's capture window) closes before the note
     if (_editorChrome.editor?.closeOpenWindow() ?? false) return;
+    if (_infinite.currentState?.closeOpenWindow() ?? false) return;
     final session = controller?.activeSession;
     if (session == null) {
       final c = controller;
@@ -6473,6 +6474,7 @@ class _StudyWorkspaceState extends State<StudyWorkspace>
                   onBusyChanged: (value) =>
                       c.setInkBusy(value, session: session),
                   vaultKeepsAttachments: c.repository.formatVersion >= 2,
+                  title: session.note.title,
                 );
               },
             )

@@ -8,6 +8,7 @@ import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/components/canvas/inner_canvas.dart';
 import 'package:saber/components/ink_ui/selection_bars/kit_lasso_bar.dart';
+import 'package:saber/components/ink_ui/selection_bars/kit_resize_handles.dart';
 import 'package:saber/components/ink_ui/selection_bars/kit_text_bar.dart';
 import 'package:saber/components/kit/kit_icon.dart';
 import 'package:saber/data/actions/app_action.dart';
@@ -27,6 +28,8 @@ import '../utils/screen_capture.dart';
 /// area (222, 62, 230 x 142). Runs only with PIV_CAPTURE=1.
 final _capture = Platform.environment['PIV_CAPTURE'] == '1';
 final _outDir = captureDir('build/screen-review/t15');
+// the lasso's resize handles (stage 2 Task 21)
+final _t21Dir = captureDir('build/screen-review/t21');
 const _latin = captureLatin;
 const _korean = captureKorean;
 
@@ -91,6 +94,7 @@ void main() {
     Future<void> Function()? then,
     Color? page,
     Widget? under,
+    String? file,
   }) async {
     await tester.runAsync(_loadFonts);
     const size = Size(760, 760);
@@ -155,9 +159,9 @@ void main() {
                 as RenderRepaintBoundary;
         final image = await object.toImage(pixelRatio: 2);
         final png = (await image.toByteData(format: ui.ImageByteFormat.png))!;
-        Directory(_outDir).createSync(recursive: true);
-        File('$_outDir/app-t15-$name.png')
-            .writeAsBytesSync(png.buffer.asUint8List());
+        final out = File(file ?? '$_outDir/app-t15-$name.png');
+        out.parent.createSync(recursive: true);
+        out.writeAsBytesSync(png.buffer.asUint8List());
         image.dispose();
       });
     } finally {
@@ -338,5 +342,67 @@ void main() {
         ),
       );
     }
+    // preview 12th draft 1-f 「크기 · 정렬」 as its `lassoscale` state: the
+    // shape (60, 262, 210 x 130 on its page) taken by the bottom right
+    // handle to 120%, its strokes drawn scaled as the editor draws them
+    // while the hand moves
+    testWidgets('lasso-resize-120', (tester) async {
+      const shape = Rect.fromLTWH(60, 262, 210, 130);
+      TestGesture? hand;
+      await shoot(
+        tester,
+        'lasso-resize-120',
+        // fix round 1: the frame from the shared painter
+        file: '$_t21Dir/app-t21-lasso-resize-120-fix1.png',
+        under: Positioned.fill(
+          child: CustomPaint(painter: _Shape(shape.topLeft, 1.2)),
+        ),
+        bar: KitResizeHandles(rect: shape, onScale: (_) {}, onEnd: (_) {}),
+        then: () async {
+          hand = await tester.startGesture(
+            tester.getCenter(find.byKey(const ValueKey('resize-handle-se'))),
+          );
+          await hand!.moveBy(const Offset(42, 26));
+        },
+      );
+      expect(find.text('120%'), findsOneWidget);
+      await hand!.up();
+    });
   });
+}
+
+/// The preview's `shp` object (a square and a circle, line 5344) drawn at
+/// [scale] from [at], its lines as wide times [scale] as the app scales
+/// them.
+class _Shape extends CustomPainter {
+  const new(this.at, this.scale);
+
+  final Offset at;
+  final double scale;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    Paint line(Color colour) => Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2
+      ..strokeJoin = StrokeJoin.round
+      ..color = colour;
+    canvas
+      ..save()
+      ..translate(at.dx, at.dy)
+      ..scale(scale)
+      ..drawRect(
+        const Rect.fromLTWH(2, 2, 124, 96),
+        line(const Color(0xff1f2a44)),
+      )
+      ..drawCircle(
+        const Offset(146, 66),
+        62,
+        line(const Color(0xffd24b3d)),
+      )
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_Shape old) => false;
 }

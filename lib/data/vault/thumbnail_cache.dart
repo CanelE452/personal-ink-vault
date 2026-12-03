@@ -919,7 +919,7 @@ class ThumbnailCache {
     for (final stroke in document.strokes) {
       final color = ui.Color(stroke.color);
       final paint = ui.Paint()
-        ..color = stroke.tool == InfiniteInkTool.highlighter
+        ..color = stroke.tool.isHighlighter
             ? color.withValues(alpha: color.a * .35)
             : color
         ..style = ui.PaintingStyle.stroke

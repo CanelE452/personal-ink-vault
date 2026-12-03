@@ -21,26 +21,43 @@ final _infiniteTools = [
 
 /// Joins the infinite note's own tools ([_Tool]) to the editor's toolbar,
 /// floating bar, pen panel and eraser and lasso windows (Task 18; progress
-/// Task 12 → 18). Those take the engine's [Tool]s, so the pen and the
-/// highlighter are [_InfinitePen]s that read and write the infinite note's
-/// own width and colour, and the eraser is an [Eraser] the floating bar
-/// knows by its type. [engine] tells the bars what the infinite note can do;
-/// [toolState] follows the tool, the colour and the width ([sync]).
+/// Task 12 → 18). Those take the engine's [Tool]s, so the pens are
+/// [_InfinitePen]s that read and write the infinite note's own width and
+/// colour, and the eraser is an [Eraser] the floating bar knows by its type.
+/// [engine] tells the bars what the infinite note can do; [toolState]
+/// follows the tool, the colour and the width ([sync]).
+///
+/// [_Tool.pen] writes with the pen last chosen among the pens ([pen]) and
+/// [_Tool.highlighter] with the highlighter last chosen ([highlighter]); a
+/// new stroke takes that pen's [_InfinitePen.inkTool] and [Pen.style]
+/// (stage 2 Task 27).
 class _InkAdapter implements InkToolHost {
   new(this._canvas);
 
   final InfiniteCanvasState _canvas;
 
-  late final pen = _InfinitePen(_canvas, highlighter: false);
-  late final highlighter = _InfinitePen(_canvas, highlighter: true);
+  /// One pen of each kind of the pen window, each with its own opacity and
+  /// line; the width and the colour are the infinite note's.
+  late final _pens = {
+    for (final kind in KitPenKind.values) kind: _InfinitePen(_canvas, kind),
+  };
+  var _penKind = KitPenKind.fountain;
+  var _highlighterKind = KitPenKind.highlighterChisel;
   final _eraser = Eraser();
 
-  /// The infinite note's pen and flat highlighter; no pen box, straight line
-  /// or stabiliser; the stroke eraser; its strokes are pens and highlighters.
+  /// The pen [_Tool.pen] writes with, and the highlighter [_Tool.highlighter]
+  /// does.
+  _InfinitePen get pen => _pens[_penKind]!;
+  _InfinitePen get highlighter => _pens[_highlighterKind]!;
+
+  /// The infinite note's seven pens (the pen window's; the floating bar
+  /// shows the pen and highlighter slots); no pen box, straight line or
+  /// stabiliser; the stroke and the partial eraser; its strokes are pens
+  /// and highlighters.
   late final engine = InkEngineSupport(
-    pens: {KitPenKind.fountain: pen, KitPenKind.highlighterChisel: highlighter},
+    pens: _pens,
     penSettings: false,
-    eraserModes: const [EraserMode.stroke],
+    eraserModes: const [EraserMode.stroke, EraserMode.partial],
     eraserTargets: const [StrokeKind.pen, StrokeKind.highlighter],
     lassoTargets: [stows.selectInk, stows.selectHighlighter],
   );
@@ -53,8 +70,12 @@ class _InkAdapter implements InkToolHost {
     _Tool.lasso || _Tool.pan => const _NoBarTool(),
   };
 
+  /// Starts knowing [highlighter] and [pen] as the last ones in hand, so the
+  /// floating bar's slots take up these pens and not the editor's.
   @override
-  late final toolState = InkToolState(currentTool);
+  late final toolState = InkToolState(highlighter)
+    ..update(tool: pen)
+    ..update(tool: currentTool);
 
   /// Tells [toolState] the tool in hand, with its colour and width: the
   /// canvas calls it when one of them changes.
@@ -65,6 +86,11 @@ class _InkAdapter implements InkToolHost {
   @override
   void selectTool(Tool tool) {
     if (tool is! _InfinitePen || _canvas._interacting) return;
+    if (tool.highlighter) {
+      _highlighterKind = tool.kind;
+    } else {
+      _penKind = tool.kind;
+    }
     _canvas._setTool(tool.highlighter ? _Tool.highlighter : _Tool.pen);
   }
 
@@ -81,13 +107,22 @@ class _InkAdapter implements InkToolHost {
   @override
   void setStabiliser(double value) {}
 
-  /// Nothing: the infinite note's pens have no opacity or line style yet
-  /// (stage 2 Task 27), so its pen panel shows neither row.
+  /// The pen in hand keeps [alpha] (0 to 255) when it has an opacity (the
+  /// highlighters and the pencil), as in the editor.
   @override
-  void setAlpha(int alpha) {}
+  void setAlpha(int alpha) {
+    if (_canvas._interacting) return;
+    if (currentTool case final _InfinitePen pen) pen.setAlpha(alpha);
+    sync();
+  }
 
+  /// The pen in hand keeps [style] when it has a choice (the fine pen).
   @override
-  void setLineStyle(KitPenDash style) {}
+  void setLineStyle(KitPenDash style) {
+    if (_canvas._interacting) return;
+    if (currentTool case final _InfinitePen pen) pen.setLineStyle(style);
+    sync();
+  }
 
   /// The toolbar button of the tool in hand (the pen button holds the
   /// highlighter too).
@@ -228,36 +263,89 @@ class _InkAdapter implements InkToolHost {
           canvas._floatingBarOpen.value = true;
         },
       ),
+      ...canvas._lassoActions.actions(),
     ];
   }
 }
 
-/// The infinite note's pen or highlighter as the floating bar and the pen
-/// panel see it: the pen panel's fine-nib pen or flat highlighter, with the
-/// infinite note's widths (the pen 1 to 8; the highlighter five times the
-/// pen's, 5 to 40, as the old width menu) and its one colour. It keeps
-/// nothing in the editor's pen settings.
+/// One of the infinite note's pens as the floating bar and the pen panel see
+/// it: the pen panel's pen of [kind], with the infinite note's widths (the
+/// pens 1 to 8; the highlighters five times the pens', 5 to 40, as the old
+/// width menu) and its one colour. Its opacity and line are its own; it
+/// keeps nothing in the editor's pen settings.
 class _InfinitePen extends Pen {
-  new(this._canvas, {required this.highlighter})
+  new(this._canvas, this.kind)
     : super(
-        name: highlighter ? '형광펜' : '펜',
-        sizeMin: _scaleOf(highlighter) * InfiniteCanvasState._minWidth,
-        sizeMax: _scaleOf(highlighter) * InfiniteCanvasState._maxWidth,
-        sizeStep: _scaleOf(highlighter) * .5,
-        icon: highlighter ? Highlighter.highlighterIcon : Pen.fountainPenIcon,
+        name: switch (kind) {
+          KitPenKind.fountain => '펜',
+          KitPenKind.highlighterChisel => '형광펜',
+          _ => kind.label,
+        },
+        sizeMin: _scaleOf(kind.isHighlighter) * InfiniteCanvasState._minWidth,
+        sizeMax: _scaleOf(kind.isHighlighter) * InfiniteCanvasState._maxWidth,
+        sizeStep: _scaleOf(kind.isHighlighter) * .5,
+        icon: kind.isHighlighter
+            ? Highlighter.highlighterIcon
+            : Pen.fountainPenIcon,
         options: StrokeOptions(),
-        pressureEnabled: !highlighter,
+        pressureEnabled: !kind.isHighlighter,
         color: Color(_canvas._color.value),
-        toolId: highlighter ? ToolId.highlighter : ToolId.fountainPen,
+        toolId: kind.toolId!,
       );
 
   final InfiniteCanvasState _canvas;
-  final bool highlighter;
+  final KitPenKind kind;
+
+  /// This pen's opacity (0 to 255), null for its own
+  /// ([InfiniteInkTool.defaultAlpha]); and its line.
+  int? _alpha;
+  var _lineStyle = KitPenDash.solid;
+
+  bool get highlighter => kind.isHighlighter;
+
+  /// The infinite note's tool its strokes are written with.
+  InfiniteInkTool get inkTool => infiniteToolOf(kind);
 
   static double _scaleOf(bool highlighter) =>
       highlighter ? InfiniteCanvasState._highlighterScale : 1;
 
   double get _scale => _scaleOf(highlighter);
+
+  @override
+  InkNib get nib => inkTool.nib;
+
+  /// None: the editor keeps these for its own pens.
+  @override
+  Null get opacityStow => null;
+
+  @override
+  Null get lineStyleStow => null;
+
+  /// The highlighters and the pencil have an opacity, the fine pen a choice
+  /// of line, as in the editor: the pen window shows their rows.
+  @override
+  bool get hasOpacity => highlighter || kind == KitPenKind.pencil;
+
+  @override
+  bool get hasLineStyle => kind == KitPenKind.finePen;
+
+  /// The infinite note's own: its highlighters' 77, not the editor's.
+  @override
+  int get defaultAlpha => inkTool.defaultAlpha;
+
+  @override
+  StrokeStyle get style =>
+      StrokeStyle(alpha: _alpha, lineStyle: _lineStyle, nib: nib);
+
+  @override
+  void setAlpha(int alpha) {
+    if (hasOpacity) _alpha = alpha;
+  }
+
+  @override
+  void setLineStyle(KitPenDash style) {
+    if (hasLineStyle) _lineStyle = style;
+  }
 
   @override
   StrokeOptions get options =>

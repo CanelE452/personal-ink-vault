@@ -7,9 +7,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/components/canvas/interactive_canvas.dart';
 import 'package:saber/components/ink_ui/floating_bar/kit_floating_bar.dart';
 import 'package:saber/components/ink_ui/pen_panel/kit_pen_panel.dart';
+import 'package:saber/components/kit/kit_pen_art.dart';
+import 'package:saber/components/kit/kit_pill.dart';
+import 'package:saber/components/kit/kit_tokens.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/tools/highlighter.dart';
+import 'package:saber/data/tools/shape_pen.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/editor/editor.dart';
 import 'package:sbn/tool_id.dart';
@@ -225,14 +230,14 @@ void main() {
       tester.getRect(toolPill),
       Rect.fromLTWH(area.left + 96, area.top + 10, 254, 40),
     );
-    final pencil = tester.getRect(key('floating-bar-pen-pencil'));
+    final shapes = tester.getRect(key('floating-bar-slot-shapes'));
     await tester.drag(toolPill, const Offset(-300, 0));
     await tester.pumpAndSettle();
     expect(tester.getRect(undoPill).left, area.left + 10, reason: 'undo stays');
     expect(tester.getRect(toolPill).left, area.left + 96);
     expect(
-      tester.getRect(key('floating-bar-pen-pencil')).left,
-      lessThan(pencil.left),
+      tester.getRect(key('floating-bar-slot-shapes')).left,
+      lessThan(shapes.left),
       reason: 'the tools slid',
     );
     // the colour wheel at the end is all in view
@@ -246,7 +251,7 @@ void main() {
     // the pen panel it opens stays on the page, under the bar; taller than
     // the room there, it scrolls inside (design doc: phone row)
     final barRect = tester.getRect(bar);
-    await tester.tap(key('floating-bar-pen-fountain'));
+    await tester.tap(key('floating-bar-slot-pen'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     // the window: what of the panel shows
@@ -429,5 +434,145 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
     expect(said(), isNull);
+  });
+
+  // Task 15b: the bar's tool slots in the editor.
+  testWidgets('the shape slot takes the shape pen with the bar and the pen '
+      'slot brings the same pen back', (tester) async {
+    final editor = await mountEditor(tester);
+    Future<void> tap(String k) async {
+      await tester.tap(key(k));
+      await tester.pumpAndSettle();
+    }
+
+    // the fine pen, chosen in the pen window the pen slot opens
+    await tap('floating-bar-slot-pen');
+    expect(find.byType(KitPenPanel), findsOneWidget);
+    await tap('pen-panel-pen-pen');
+    await tap('pen-panel-close');
+    final pen = editor.currentTool;
+    expect(pen.toolId, ToolId.ballpointPen);
+
+    await tap('floating-bar-slot-shapes');
+    expect(editor.currentTool, isA<ShapePen>());
+    expect(key('floating-bar-tool-pill'), findsOneWidget);
+    expect(find.byType(KitPenPanel), findsNothing);
+    // the pen tip badge shows the shape pen's icon without a throw
+    expect(tester.takeException(), isNull);
+
+    await tap('floating-bar-slot-pen');
+    expect(editor.currentTool, same(pen));
+    expect(find.byType(KitPenPanel), findsNothing);
+    editor.cancelAutosaveAndMarkSaved();
+  });
+
+  // Task 15b fix 2 and 3: the bar's highlighter dots (preview 1-g 「형광펜을
+  // 들면 색 점이 형광펜 색으로 바뀝니다」) are fixed colours, kept out of the
+  // recent colours the pen dots show.
+  const recent = [
+    Color(0xffaa3311),
+    Color(0xff1166aa),
+    Color(0xff22aa55),
+    Color(0xff555555),
+  ];
+  final recentStrings = [for (final c in recent) '${c.toARGB32()}'];
+
+  /// The default highlighter in its default colour, and [recent] as the
+  /// recent colours; all put back after the test.
+  void highlighterAndRecent() {
+    final kept = (
+      stows.lastHighlighterColor.value,
+      stows.lastHighlighterKind.value,
+      stows.recentColorsPositioned.value,
+      stows.recentColorsChronological.value,
+      Highlighter.currentHighlighter,
+    );
+    addTearDown(() {
+      stows.lastHighlighterColor.value = kept.$1;
+      stows.lastHighlighterKind.value = kept.$2;
+      stows.recentColorsPositioned.value = kept.$3;
+      stows.recentColorsChronological.value = kept.$4;
+      Highlighter.currentHighlighter = kept.$5;
+    });
+    stows.lastHighlighterColor.value = stows.lastHighlighterColor.defaultValue;
+    stows.lastHighlighterKind.value = KitPenKind.highlighterChisel.previewId;
+    stows.recentColorsPositioned.value = recentStrings;
+    stows.recentColorsChronological.value = recentStrings;
+    Highlighter.currentHighlighter = Highlighter();
+  }
+
+  /// The bar's four colour dots: each one's colour and whether it is ringed.
+  List<(Color, bool)> dots(WidgetTester tester) => [
+    for (final dot in [
+      for (var i = 0; i < 4; i++)
+        tester.widget<KitColorDot>(key('floating-bar-colour-$i')),
+    ])
+      (dot.color, dot.selected),
+  ];
+
+  testWidgets('with the highlighter in hand the dots are highlighter colours, '
+      'a dot keeps it see-through and stays out of the recent colours', (
+    tester,
+  ) async {
+    highlighterAndRecent();
+    final editor = await mountEditor(tester);
+    Future<void> tap(String k) async {
+      await tester.tap(key(k));
+      await tester.pumpAndSettle();
+    }
+
+    const hl = KitTokens.floatingBarHighlighterColors;
+    final chosen = editor.currentTool;
+    expect([for (final (c, _) in dots(tester)) c], recent);
+
+    await tap('floating-bar-slot-highlighter');
+    expect(editor.currentTool, isA<Highlighter>());
+    expect(dots(tester), [for (final c in hl) (c, c == hl[0])]);
+    await tap('floating-bar-colour-2');
+    expect(
+      (editor.currentTool as Highlighter).color,
+      const Color(0xff8fd694).withAlpha(Highlighter.alpha),
+    );
+    expect(dots(tester), [for (final c in hl) (c, c == hl[2])]);
+    expect(stows.recentColorsPositioned.value, recentStrings);
+    expect(stows.recentColorsChronological.value, recentStrings);
+
+    // the pen again: the same recent colours, no highlighter colour among them
+    await tap('floating-bar-slot-pen');
+    expect(editor.currentTool, same(chosen));
+    final penDots = [for (final (c, _) in dots(tester)) c];
+    expect(penDots, recent);
+    expect(penDots, isNot(contains(const Color(0xff8fd694))));
+    editor.cancelAutosaveAndMarkSaved();
+  });
+
+  testWidgets('a colour from the highlighter window that is not a bar dot '
+      'still enters the recent colours', (tester) async {
+    highlighterAndRecent();
+    final editor = await mountEditor(tester);
+    Future<void> tap(String k) async {
+      await tester.tap(key(k));
+      await tester.pumpAndSettle();
+    }
+
+    const picked = Color(0xff2f9bf0);
+    expect(KitTokens.floatingBarHighlighterColors, isNot(contains(picked)));
+    await tap('floating-bar-slot-highlighter');
+    await tap('floating-bar-slot-highlighter');
+    expect(find.byType(KitPenPanel), findsOneWidget);
+    await tap('kit-swatch-${picked.toARGB32().toRadixString(16)}');
+    expect(
+      (editor.currentTool as Highlighter).color,
+      picked.withAlpha(Highlighter.alpha),
+    );
+    expect(
+      stows.recentColorsPositioned.value,
+      contains('${picked.toARGB32()}'),
+    );
+    expect(
+      stows.recentColorsChronological.value,
+      contains('${picked.toARGB32()}'),
+    );
+    editor.cancelAutosaveAndMarkSaved();
   });
 }

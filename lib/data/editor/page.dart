@@ -14,6 +14,7 @@ import 'package:saber/components/canvas/inner_canvas.dart';
 import 'package:saber/components/canvas/pencil_shader.dart';
 import 'package:saber/data/editor/editor_exporter.dart';
 import 'package:saber/data/editor/page_link.dart';
+import 'package:saber/data/editor/text_box.dart';
 import 'package:saber/data/ink/stroke_style.dart';
 import 'package:saber/data/tools/laser_pointer.dart';
 import 'package:sbn/canvas_background_pattern.dart';
@@ -57,9 +58,20 @@ class EditorPage extends ChangeNotifier implements HasSize {
   /// ([drawnOrderChanged]). Not saved, and not given to a [copyWith].
   List<Stroke>? openedOrder;
 
+  /// Whether the strokes change at each frame (the eraser is cutting them),
+  /// so the page's ink cache draws the paths. Not saved, and not given to
+  /// a [copyWith].
+  var inkChanging = false;
+
   final List<LaserStroke> laserStrokes;
   final List<EditorImage> images;
+
+  /// The page text (`q`), the text layer of the whole page as build 232
+  /// has it.
   final QuillStruct quill;
+
+  /// The text boxes over the page (`tb`), back to front: the last is on top.
+  final List<TextBox> textBoxes;
 
   /// Notein's hyperlinks on this page. They are not page content, so
   /// [isEmpty] does not look at them.
@@ -82,17 +94,43 @@ class EditorPage extends ChangeNotifier implements HasSize {
       backgroundPattern != notePattern;
 
   /// Whether this page holds something only version 21 notes can carry (a
-  /// pen engine tool or stroke value), which makes the note version 21
-  /// ([EditorCoreInfo.versionToWrite]).
-  bool get needsV21 => strokes.any((stroke) => stroke.needsV21);
+  /// pen engine tool or stroke value, a text box with text), which makes the
+  /// note version 21 ([EditorCoreInfo.versionToWrite]).
+  bool get needsV21 =>
+      strokes.any((stroke) => stroke.needsV21) ||
+      textBoxes.any((box) => !box.isBlank);
 
+  /// A box with no text is nothing on the page: it is not saved either.
   bool get isEmpty =>
       strokes.isEmpty &&
       images.isEmpty &&
       quill.controller.document.isEmpty() &&
+      textBoxes.every((box) => box.isBlank) &&
       backgroundImage == null &&
       backgroundPattern == null;
   bool get isNotEmpty => !isEmpty;
+
+  /// Whether the page text has anything in it: one line holding only its
+  /// line break is empty, one with spaces is not.
+  bool get hasPageText => !quill.controller.document.isEmpty();
+
+  /// Whether clearing the page has strokes, pictures or text boxes to take
+  /// off (it leaves the page text). A box with no text is nothing on the
+  /// page ([TextBox.isBlank]): it alone gives nothing to clear.
+  bool get hasClearable =>
+      strokes.isNotEmpty ||
+      images.isNotEmpty ||
+      textBoxes.any((box) => !box.isBlank);
+
+  /// The page text when [textBoxId] is null, otherwise the text of the box
+  /// with that id; null when there is no such box.
+  QuillStruct? quillOf(String? textBoxId) {
+    if (textBoxId == null) return quill;
+    for (final box in textBoxes) {
+      if (box.id == textBoxId) return box.quill;
+    }
+    return null;
+  }
 
   /// The height of the canvas cropped to the content.
   double previewHeight({required int lineHeight}) {
@@ -115,6 +153,9 @@ class EditorPage extends ChangeNotifier implements HasSize {
     }
     for (final image in images) {
       maxY = max(maxY, image.dstRect.bottom);
+    }
+    for (final box in textBoxes) {
+      maxY = max(maxY, box.rect.bottom);
     }
     if (!quill.controller.document.isEmpty()) {
       // this does not account for text that wraps to the next line
@@ -144,6 +185,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
     List<Stroke>? strokes,
     List<EditorImage>? images,
     QuillStruct? quill,
+    List<TextBox>? textBoxes,
     List<PageLink>? links,
     this.backgroundImage,
     this.backgroundPattern,
@@ -156,6 +198,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
        strokes = strokes ?? [],
        laserStrokes = [],
        images = images ?? [],
+       textBoxes = textBoxes ?? [],
        links = links ?? [],
        quill =
            quill ??
@@ -200,6 +243,10 @@ class EditorPage extends ChangeNotifier implements HasSize {
             : QuillController.basic(),
         focusNode: FocusNode(debugLabel: 'Quill Focus Node'),
       ),
+      textBoxes: [
+        if (json['tb'] case final List entries)
+          for (final entry in entries) ?TextBox.fromJson(entry),
+      ],
       links: [
         if (json['lk'] case final List entries)
           for (final entry in entries) ?PageLink.fromJson(entry),
@@ -234,6 +281,11 @@ class EditorPage extends ChangeNotifier implements HasSize {
       'i': images.map((image) => image.toJson(assets)).toList(),
     if (!quill.controller.document.isEmpty())
       'q': quill.controller.document.toDelta().toJson(),
+    if (textBoxes.any((box) => !box.isBlank))
+      'tb': [
+        for (final box in textBoxes)
+          if (!box.isBlank) box.toJson(),
+      ],
     if (backgroundImage != null) 'b': backgroundImage?.toJson(assets),
     if (links.isNotEmpty) 'lk': links.map((link) => link.toJson()).toList(),
     if (hasOwnPattern(notePattern)) 'bp': backgroundPattern!.name,
@@ -383,6 +435,9 @@ class EditorPage extends ChangeNotifier implements HasSize {
   @override
   void dispose() {
     quill.dispose();
+    for (final box in textBoxes) {
+      box.dispose();
+    }
     _pencilShader?.dispose();
     isRendered = false;
     for (final image in images) {
@@ -400,13 +455,18 @@ class EditorPage extends ChangeNotifier implements HasSize {
   /// exclusive to the cloned page.
   void disposeClonedData() {
     quill.dispose();
+    for (final box in textBoxes) {
+      box.dispose();
+    }
     _pencilShader?.dispose();
     isRendered = false;
     super.dispose();
   }
 
   /// [backgroundPattern] given as null makes the copy follow the note's
-  /// pattern; left out, the copy keeps this page's.
+  /// pattern; left out, the copy keeps this page's. [textBoxes] left out:
+  /// a [newIdentity] copy gets its own copies of the boxes, with new ids,
+  /// any other shares this page's list.
   EditorPage copyWith({
     String? pageId,
     bool newIdentity = false,
@@ -414,6 +474,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
     List<Stroke>? strokes,
     List<EditorImage>? images,
     QuillStruct? quill,
+    List<TextBox>? textBoxes,
     EditorImage? backgroundImage,
     Object? backgroundPattern = _samePattern,
     List<PageLink>? links,
@@ -423,6 +484,14 @@ class EditorPage extends ChangeNotifier implements HasSize {
     strokes: strokes ?? this.strokes,
     images: images ?? this.images,
     quill: quill ?? this.quill,
+    textBoxes:
+        textBoxes ??
+        (newIdentity
+            ? [
+                for (final box in this.textBoxes)
+                  box.copyWith(newIdentity: true),
+              ]
+            : this.textBoxes),
     // A copy's links are its own: new ids, so undoing a change to one never
     // touches the other page's.
     links:
@@ -453,6 +522,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
           ? strokes
           : strokes.where(EditorExporter.shouldRasterizeStroke).toList(),
       quill: quill.cloneForScreenshot(),
+      textBoxes: [for (final box in textBoxes) box.copyWith()],
     );
   }
 }
@@ -462,7 +532,27 @@ class QuillStruct {
   late final FocusNode focusNode;
   StreamSubscription? changeSubscription;
 
+  /// How many change events [undo] and [redo] have caused that have not come
+  /// yet: they come later, in order, and are the editor's own undo steps, not
+  /// typing to record. The text's redo list cannot tell: its last redo has
+  /// already left the list when that event comes.
+  var undoEventsDue = 0;
+
   new({required this.controller, required this.focusNode});
+
+  /// Undoes the last step of this text, as an editor undo step.
+  void undo() {
+    if (!controller.hasUndo) return;
+    undoEventsDue++;
+    controller.undo();
+  }
+
+  /// Redoes the last undone step of this text, as an editor redo step.
+  void redo() {
+    if (!controller.hasRedo) return;
+    undoEventsDue++;
+    controller.redo();
+  }
 
   void dispose() {
     changeSubscription?.cancel();

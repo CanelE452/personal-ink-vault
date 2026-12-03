@@ -10,12 +10,15 @@ import 'package:saber/components/ink_ui/pen_panel/kit_pen_panel.dart';
 import 'package:saber/components/ink_ui/pen_panel/size_level.dart';
 import 'package:saber/components/kit/kit_controls.dart';
 import 'package:saber/components/kit/kit_icon.dart';
+import 'package:saber/components/kit/kit_pen_art.dart';
 import 'package:saber/components/kit/kit_pill.dart';
 import 'package:saber/components/kit/kit_tokens.dart';
 import 'package:saber/data/actions/app_action.dart';
 import 'package:saber/data/actions/app_action_ids.dart';
 import 'package:saber/data/actions/app_action_registry.dart';
 import 'package:saber/data/flavor_config.dart';
+import 'package:saber/data/ink/ink_tool_state.dart';
+import 'package:saber/data/ink/pen_kind.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/eraser_targets.dart';
 import 'package:saber/data/tools/pen.dart';
@@ -125,8 +128,8 @@ void main() {
 
   testWidgets('pen panel size changes the infinite canvas pen', (tester) async {
     final key = await mount(tester);
-    // the floating bar is up with the pen; its chosen pen opens the panel
-    await press(tester, byKey('floating-bar-pen-fountain'));
+    // the floating bar is up with the pen; its slot opens the panel
+    await press(tester, byKey('floating-bar-slot-pen'));
     expect(find.byType(KitPenPanel), findsOneWidget);
     // the old width (2.5 of 1 to 8) on the panel's 1-100
     final before = sizeToLevel(2.5, min: 1, max: 8);
@@ -169,20 +172,24 @@ void main() {
   });
 
   testWidgets(
-    'pens the engine lacks stay hidden; the floating bar highlighter writes the infinite highlighter',
+    'the pen window offers the seven pens; the floating bar highlighter writes the infinite highlighter',
     (tester) async {
       final key = await mount(tester);
-      expect(byKey('floating-bar-pen-fountain'), findsOneWidget);
-      expect(byKey('floating-bar-pen-hlchisel'), findsOneWidget);
-      for (final kind in ['pen', 'pencil', 'calli', 'brush', 'hlround']) {
-        expect(byKey('floating-bar-pen-$kind'), findsNothing, reason: kind);
+      // the seven pens of the pen window (stage 2 Task 27), chosen there
+      // only: the bar has the pen and highlighter slots
+      expect(byKey('floating-bar-slot-pen'), findsOneWidget);
+      expect(byKey('floating-bar-slot-highlighter'), findsOneWidget);
+      // the pen panel: its pens, none of the editor's own rows
+      await press(tester, byKey('floating-bar-slot-pen'));
+      for (final kind in KitPenKind.values) {
+        if (kind.isHighlighter) continue;
+        expect(
+          byKey('pen-panel-pen-${kind.previewId}'),
+          findsOneWidget,
+          reason: kind.name,
+        );
       }
-      // the pen panel: its one pen, none of the editor's own rows
-      await press(tester, byKey('floating-bar-pen-fountain'));
-      expect(byKey('pen-panel-pen-fountain'), findsOneWidget);
       for (final row in [
-        'pen-panel-pen-pen',
-        'pen-panel-pen-pencil',
         'pen-panel-pen-box-open',
         'toolbar-pen-box',
         'toolbar-auto-straighten',
@@ -193,7 +200,7 @@ void main() {
       await tester.tapAt(const Offset(780, 580));
       await tester.pumpAndSettle();
 
-      await press(tester, byKey('floating-bar-pen-hlchisel'));
+      await press(tester, byKey('floating-bar-slot-highlighter'));
       expect(checked(tester, AppActionIds.toolHighlighter), isTrue);
       expect(selected(tester, byKey('editor-tool-pen')), isTrue);
       // the bar's highlighter has the engine's widths: 5 to 40, 12.5 now
@@ -209,17 +216,57 @@ void main() {
       expect(inHand.sizePresets, [5, 12.5, 25]);
       await draw(tester, [const Offset(100, 300), const Offset(160, 300)]);
       final marker = key.currentState!.document.strokes.single;
-      expect(marker.tool, InfiniteInkTool.highlighter);
+      expect(marker.tool, InfiniteInkTool.highlighterChisel);
       // the engine's highlighter: five times the pen width
       expect(marker.width, 12.5);
-      // the highlighter panel: the flat highlighter alone, no switches
-      await press(tester, byKey('floating-bar-pen-hlchisel'));
+      // the highlighter panel: both highlighters, no switches
+      await press(tester, byKey('floating-bar-slot-highlighter'));
       expect(byKey('pen-panel-pen-hlchisel'), findsOneWidget);
-      expect(byKey('pen-panel-pen-hlround'), findsNothing);
+      expect(byKey('pen-panel-pen-hlround'), findsOneWidget);
       expect(byKey('toolbar-auto-straighten'), findsNothing);
       expect(byKey('tool-panel-axis-lock'), findsNothing);
       await tester.tapAt(const Offset(780, 580));
       await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    "each infinite pen keeps its own kind, opacity and line, not the editor's",
+    (tester) async {
+      await mount(tester);
+      final pencilOpacity = stows.pencilOpacity.value;
+      final finePenLine = stows.finePenLineStyle.value;
+      InkToolHost host() =>
+          tester.widget<KitFloatingBar>(find.byType(KitFloatingBar)).host;
+
+      // the flat highlighter in hand at first; the round one is its own pen
+      await takePen(tester, KitPenKind.highlighterChisel);
+      expect(penKindOf(host().toolState.tool), KitPenKind.highlighterChisel);
+      await takePen(tester, KitPenKind.fountain);
+      await takePen(tester, KitPenKind.highlighterRound);
+      expect(penKindOf(host().toolState.tool), KitPenKind.highlighterRound);
+      expect(checked(tester, AppActionIds.toolHighlighter), isTrue);
+
+      // the pencil keeps an opacity, the fine-nib pen has none
+      await takePen(tester, KitPenKind.pencil);
+      host().setAlpha(150);
+      expect(host().toolState.alpha, 150);
+      await takePen(tester, KitPenKind.fountain);
+      host().setAlpha(150);
+      expect(host().toolState.alpha, 255);
+      // the fine pen keeps a line
+      await takePen(tester, KitPenKind.finePen);
+      host().setLineStyle(KitPenDash.dot);
+      expect(host().toolState.lineStyle, KitPenDash.dot);
+      // each pen keeps its own when taken up again
+      await takePen(tester, KitPenKind.pencil);
+      expect(host().toolState.alpha, 150);
+      expect(host().toolState.lineStyle, KitPenDash.solid);
+
+      // none of it went into the editor's pen settings
+      expect(stows.pencilOpacity.value, pencilOpacity);
+      expect(stows.finePenLineStyle.value, finePenLine);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -231,6 +278,7 @@ void main() {
       await press(tester, byKey('editor-tool-eraser'));
       await press(tester, byKey('floating-bar-eraser-kind'));
       expect(byKey('eraser-kind-stroke'), findsOneWidget);
+      expect(byKey('eraser-kind-partial'), findsOneWidget);
       expect(byKey('eraser-kind-lasso'), findsNothing);
       await tester.tapAt(const Offset(780, 580));
       await tester.pumpAndSettle();
@@ -258,6 +306,24 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('the infinite note shows no 사진 or 글상자 row', (tester) async {
+    // even with both on in the editor (as its window turns them on)
+    EraserTargets.set(StrokeKind.image, true);
+    EraserTargets.set(StrokeKind.textBox, true);
+    await mount(tester);
+    await press(tester, byKey('editor-tool-eraser'));
+    await press(tester, byKey('floating-bar-eraser-advanced'));
+    expect(byKey('eraser-target-pen'), findsOneWidget);
+    expect(byKey('eraser-target-highlighter'), findsOneWidget);
+    expect(byKey('eraser-target-image'), findsNothing);
+    expect(byKey('eraser-target-textBox'), findsNothing);
+    expect(find.text('사진'), findsNothing);
+    expect(find.text('글상자'), findsNothing);
+    await tester.tapAt(const Offset(780, 580));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('the eraser follows its size, targets and auto release', (
     tester,
@@ -538,8 +604,8 @@ void main() {
     await pen.down(page + const Offset(400, 400));
     await pen.moveTo(page + const Offset(450, 420));
     await tester.pump();
-    // the bar is clear of the stroke: its pens and widths take taps
-    await tester.tap(byKey('floating-bar-pen-hlchisel'));
+    // the bar is clear of the stroke: its slots and widths take taps
+    await tester.tap(byKey('floating-bar-slot-highlighter'));
     await tester.pump();
     expect(checked(tester, AppActionIds.toolPen), isTrue);
     // nor the width (a window would end the stroke first: opening one

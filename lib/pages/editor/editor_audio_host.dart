@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
@@ -11,6 +10,7 @@ import 'package:saber/components/kit/kit_undo_notice.dart';
 import 'package:saber/data/audio/note_player.dart';
 import 'package:saber/data/audio/note_recorder.dart';
 import 'package:saber/data/audio/recording_entry.dart';
+import 'package:saber/data/audio/records_here.dart' as device;
 import 'package:saber/data/user_error.dart';
 import 'package:saber/pages/editor/editor_chrome.dart';
 
@@ -52,9 +52,12 @@ class EditorAudioHost extends ChangeNotifier {
   /// Opens the left panel on the audio tab (the notice's 「보기」).
   final VoidCallback? showTab;
 
-  /// Whether this device records (Android); null asks the platform.
+  /// Whether this device records (Android); null asks the platform. Kept
+  /// in [device.debugRecordsOnAndroid], which the infinite note reads too.
   @visibleForTesting
-  static bool? debugAndroid;
+  static bool? get debugAndroid => device.debugRecordsOnAndroid;
+  @visibleForTesting
+  static set debugAndroid(bool? value) => device.debugRecordsOnAndroid = value;
 
   /// Makes the recorder (on the `record` plugin when null).
   @visibleForTesting
@@ -64,8 +67,8 @@ class EditorAudioHost extends ChangeNotifier {
   )?
   debugNewRecorder;
 
-  /// Whether this device records: Android only (supplement design).
-  static bool get recordsHere => debugAndroid ?? Platform.isAndroid;
+  /// Whether this device records: Android only ([device.recordsHere]).
+  static bool get recordsHere => device.recordsHere;
 
   /// Whether a recording runs ([KitRecording]).
   final recording = ValueNotifier(KitRecording.off);

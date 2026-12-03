@@ -164,13 +164,15 @@ class _KitEditorToolbarState extends State<KitEditorToolbar> {
   AppActionRegistry get _actions => widget.actions;
 
   /// The pen button stands for every pen kind: the fine-nib pen, the fine
-  /// pen, the pencil and the highlighter.
+  /// pen, the pencil and the highlighter, and for the shape pen (the
+  /// floating bar's slots, preview 1-g).
   bool _checked(ToolbarTool tool) {
     bool on(String id) => _actions.lookup(id)?.checked ?? false;
     if (tool.id == 'pen') {
       return on(AppActionIds.toolPen) ||
           on(AppActionIds.toolHighlighter) ||
-          on(AppActionIds.toolPencil);
+          on(AppActionIds.toolPencil) ||
+          on(AppActionIds.toolShapes);
     }
     return on(tool.action);
   }

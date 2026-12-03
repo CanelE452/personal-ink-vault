@@ -215,19 +215,21 @@ void main() {
       await tester.pumpAndSettle();
 
       final page = editor.coreInfo.pages[2];
-      final points = mode == EraserMode.stroke
+      // The loop goes round the line; the others rub along it, 200 apart
+      // (the partial eraser rubs out what lies between too).
+      final points = mode == EraserMode.lasso
           ? const [
-              Offset(300, 300),
-              Offset(500, 300),
-              Offset(700, 300),
-              Offset(800, 300),
-            ]
-          : const [
               Offset(250, 250),
               Offset(750, 250),
               Offset(750, 350),
               Offset(250, 350),
               Offset(250, 260),
+            ]
+          : const [
+              Offset(300, 300),
+              Offset(500, 300),
+              Offset(700, 300),
+              Offset(800, 300),
             ];
       final gesture = await tester.startGesture(
         page.renderBox!.localToGlobal(points.first),

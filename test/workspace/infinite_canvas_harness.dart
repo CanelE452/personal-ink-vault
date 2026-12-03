@@ -2,7 +2,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/components/ink_ui/editor_toolbar/kit_editor_toolbar.dart';
+import 'package:saber/components/ink_ui/floating_bar/kit_floating_bar.dart';
+import 'package:saber/components/kit/kit_pen_art.dart';
 import 'package:saber/data/actions/app_action_registry.dart';
+import 'package:saber/data/ink/pen_kind.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/eraser.dart';
 import 'package:saber/data/vault/infinite_document.dart';
@@ -36,6 +39,7 @@ void resetInkSettings() {
   stows.eraserSize.value = stows.eraserSize.defaultValue;
   stows.eraserMode.value = EraserMode.stroke;
   stows.eraserTargets.value = const [];
+  stows.eraserObjectTargets.value = const [];
   stows.eraseHighlighterOnly.value = false;
   stows.disableEraserAfterUse.value = false;
   stows.selectRectangle.value = false;
@@ -128,4 +132,32 @@ bool selected(WidgetTester tester, Finder f) =>
 Future<void> press(WidgetTester tester, Finder f) async {
   await tester.tap(f);
   await tester.pumpAndSettle();
+}
+
+/// The pen kind in the floating bar's host's hand; null for the eraser.
+KitPenKind? penInHand(WidgetTester tester) => penKindOf(
+  tester
+      .widget<KitFloatingBar>(find.byType(KitFloatingBar))
+      .host
+      .toolState
+      .tool,
+);
+
+/// Takes the infinite pen of [kind] up as a hand does on the floating bar's
+/// slots (stage 2 final review): its slot, then, unless that took [kind]
+/// up, the slot again for the pen window, [kind] chosen there and the
+/// window closed.
+Future<void> takePen(WidgetTester tester, KitPenKind kind) async {
+  final slot = byKey(
+    kind.isHighlighter
+        ? 'floating-bar-slot-highlighter'
+        : 'floating-bar-slot-pen',
+  );
+  if (penInHand(tester)?.isHighlighter != kind.isHighlighter) {
+    await press(tester, slot);
+  }
+  if (penInHand(tester) == kind) return;
+  await press(tester, slot);
+  await press(tester, byKey('pen-panel-pen-${kind.previewId}'));
+  await press(tester, byKey('pen-panel-close'));
 }

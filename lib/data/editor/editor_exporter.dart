@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' show max;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -163,6 +165,8 @@ abstract class EditorExporter {
   /// because they're added separately to the PDF as vector graphics.
   /// See [shouldRasterizeStroke] for more details, or set
   /// [rasterizeAllStrokes] to true to include all strokes in the screenshot.
+  /// With [region] (page units, on the page), only that part of the page is
+  /// drawn, at its size.
   ///
   /// You must dispose this image when you're done.
   static Future<ui.Image> screenshotPage({
@@ -172,6 +176,7 @@ abstract class EditorExporter {
     Size? targetSize,
     double? cropHeight,
     double pixelRatio = 2,
+    Rect? region,
   }) async {
     final page = coreInfo.pages[pageIndex].cloneForRasterization(
       rasterizeAllStrokes: rasterizeAllStrokes,
@@ -185,18 +190,35 @@ abstract class EditorExporter {
         .timeout(const Duration(seconds: 10), onTimeout: () => const []);
 
     try {
-      targetSize ??= page.size;
+      targetSize ??= region?.size ?? page.size;
       coreInfo = coreInfo.copyWith(
         pages: [for (var i = 0; i < coreInfo.pages.length; ++i) page],
+      );
+      final preview = CanvasPreview(
+        pageIndex: pageIndex,
+        height: cropHeight,
+        coreInfo: coreInfo,
       );
       return await ScreenshotController.widgetToUiImage(
         EditorExporterTheme(
           targetSize: targetSize,
-          child: CanvasPreview(
-            pageIndex: pageIndex,
-            height: cropHeight,
-            coreInfo: coreInfo,
-          ),
+          child: region == null
+              ? preview
+              : SizedBox.fromSize(
+                  size: region.size,
+                  child: Stack(
+                    clipBehavior: Clip.hardEdge,
+                    children: [
+                      Positioned(
+                        left: -region.left,
+                        top: -region.top,
+                        width: page.size.width,
+                        height: page.size.height,
+                        child: preview,
+                      ),
+                    ],
+                  ),
+                ),
         ),
         pixelRatio: pixelRatio,
         targetSize: targetSize,
@@ -205,6 +227,48 @@ abstract class EditorExporter {
     } finally {
       for (final image in imagesToLoad) unawaited(image.loadOut());
       page.disposeClonedData();
+    }
+  }
+
+  /// A PNG of [region] (page units) of the page at [pageIndex] in
+  /// [coreInfo], kept on the page: all that shows there, every stroke drawn
+  /// in ([screenshotPage] with [rasterizeAllStrokes], only the region
+  /// drawn), [pixelRatio] pixels a unit. Its width and height are cut
+  /// down to whole pixels: a picture is made a whole pixel larger, and the
+  /// part of a pixel past the region would be see-through.
+  static Future<Uint8List> captureRegion(
+    EditorCoreInfo coreInfo,
+    int pageIndex,
+    Rect region, {
+    double pixelRatio = 2,
+  }) async {
+    final within = region.intersect(
+      Offset.zero & coreInfo.pages[pageIndex].size,
+    );
+    if (within.width <= 0 || within.height <= 0) {
+      throw ArgumentError.value(region, 'region', 'not on the page');
+    }
+    // a hair under the whole pixels, so that (n / ratio) * ratio is not
+    // rounded up to n + 1
+    double whole(double length) =>
+        (max(1, (length * pixelRatio).floor()) - 1e-6) / pixelRatio;
+    final image = await screenshotPage(
+      coreInfo: coreInfo,
+      pageIndex: pageIndex,
+      rasterizeAllStrokes: true,
+      pixelRatio: pixelRatio,
+      region: Rect.fromLTWH(
+        within.left,
+        within.top,
+        whole(within.width),
+        whole(within.height),
+      ),
+    );
+    try {
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      return png!.buffer.asUint8List();
+    } finally {
+      image.dispose();
     }
   }
 }

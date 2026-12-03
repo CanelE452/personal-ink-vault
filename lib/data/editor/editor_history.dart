@@ -5,6 +5,7 @@ import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/data/editor/ink_swap.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/editor/page_link.dart';
+import 'package:saber/data/editor/text_box.dart';
 import 'package:sbn/canvas_background_pattern.dart';
 import 'package:sbn/change.dart';
 
@@ -161,6 +162,17 @@ class EditorHistory with ChangeNotifier {
   void clearRedo() {
     _future.clear();
   }
+
+  /// Drops the changes [test] picks from both stacks, as if never made (an
+  /// empty text box taken off with its changes). True if any went.
+  bool forget(bool Function(EditorHistoryItem item) test) {
+    final count = _past.length + _future.length;
+    _past.removeWhere(test);
+    _future.removeWhere(test);
+    if (_past.length + _future.length == count) return false;
+    notifyListeners();
+    return true;
+  }
 }
 
 class EditorHistoryItem {
@@ -169,9 +181,11 @@ class EditorHistoryItem {
     required this.pageIndex,
     required this.strokes,
     required this.images,
+    this.textBoxes = const [],
     this.offset,
     this.toIndex,
     this.page,
+    this.textBoxId,
     this.quillChange,
     this.colorChange,
     this.backgroundPatternChange,
@@ -201,12 +215,17 @@ class EditorHistoryItem {
          'Page must be provided for insertPage',
        ),
        assert(
-         type != .quillChange || quillChange != null,
-         'Quill change must be provided for quillChange',
+         type != .quillChange || (quillChange != null && page != null),
+         'Quill change and page must be provided for quillChange',
        ),
        assert(
-         type != .quillUndoneChange || quillChange != null,
-         'Quill change must be provided for quillUndoneChange',
+         type != .quillUndoneChange || (quillChange != null && page != null),
+         'Quill change and page must be provided for quillUndoneChange',
+       ),
+       assert(
+         type != .moveTextBox ||
+             (page != null && textBoxId != null && offset != null),
+         'Page, text box id and offset must be provided for moveTextBox',
        ),
        assert(
          type != .changeColor || colorChange?.length == strokes.length,
@@ -225,12 +244,20 @@ class EditorHistoryItem {
   final int pageIndex;
   final List<Stroke> strokes;
   final List<EditorImage> images;
+
+  /// The text boxes a [EditorHistoryItemType.move] moved with its strokes
+  /// and pictures (the lasso's), by [offset].
+  final List<TextBox> textBoxes;
   final Rect? offset;
 
   /// Where a [EditorHistoryItemType.movePage] put the page that was at
   /// [pageIndex].
   final int? toIndex;
   final EditorPage? page;
+
+  /// The text box on [page] a [EditorHistoryItemType.quillChange] or a
+  /// [EditorHistoryItemType.moveTextBox] changed; null for the page text.
+  final String? textBoxId;
   final DocChange? quillChange;
   final Map<Stroke, Change<Color>>? colorChange;
   final Change<CanvasBackgroundPattern>? backgroundPatternChange;
@@ -256,9 +283,11 @@ class EditorHistoryItem {
     int? pageIndex,
     List<Stroke>? strokes,
     List<EditorImage>? images,
+    List<TextBox>? textBoxes,
     Rect? offset,
     int? toIndex,
     EditorPage? page,
+    String? textBoxId,
     DocChange? quillChange,
     Map<Stroke, Change<Color>>? colorChange,
     Change<CanvasBackgroundPattern>? backgroundPatternChange,
@@ -272,9 +301,11 @@ class EditorHistoryItem {
       pageIndex: pageIndex ?? this.pageIndex,
       strokes: strokes ?? this.strokes,
       images: images ?? this.images,
+      textBoxes: textBoxes ?? this.textBoxes,
       offset: offset ?? this.offset,
       toIndex: toIndex ?? this.toIndex,
       page: page ?? this.page,
+      textBoxId: textBoxId ?? this.textBoxId,
       quillChange: quillChange ?? this.quillChange,
       colorChange: colorChange ?? this.colorChange,
       backgroundPatternChange:
@@ -305,4 +336,8 @@ enum EditorHistoryItemType {
   /// ([EditorHistoryItem.swaps]): the eraser, the lasso's delete and
   /// clearing pages.
   replace,
+
+  /// A text box moved or made wider or narrower: [EditorHistoryItem.offset]
+  /// holds the change of its left, top, right and bottom.
+  moveTextBox,
 }

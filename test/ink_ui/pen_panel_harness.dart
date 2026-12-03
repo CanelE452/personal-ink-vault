@@ -248,10 +248,12 @@ void resetPenPanelState() {
     stows.selectHighlighter,
     stows.selectShapes,
     stows.selectImages,
+    stows.selectTextBoxes,
   ]) {
     stow.value = stow.defaultValue;
   }
   stows.eraserTargets.value = stows.eraserTargets.defaultValue;
+  stows.eraserObjectTargets.value = stows.eraserObjectTargets.defaultValue;
   stows.eraserSize.value = stows.eraserSize.defaultValue;
   stows.eraserMode.value = stows.eraserMode.defaultValue;
   stows.penBox.value = stows.penBox.defaultValue;

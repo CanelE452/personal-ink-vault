@@ -10,6 +10,7 @@ import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/ink/hold_to_line.dart';
 import 'package:saber/data/ink/stroke_style.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/tools/eraser.dart';
 import 'package:saber/data/vault/library_store.dart';
 import 'package:saber/data/vault/saber_ink_adapter.dart';
 import 'package:saber/data/vault/workspace_store.dart';
@@ -129,15 +130,6 @@ void main() {
       );
       setSettings(left);
 
-      // a build without the measurement value leaves both alone
-      expect(
-        await InkTimingReplay(enabled: false)
-            .seedNotes(repository, directory: app),
-        isFalse,
-      );
-      expect(settings(), left);
-      expect(restore.existsSync(), isTrue);
-
       final next = InkTimingReplay(enabled: true);
       expect(await next.seedNotes(repository, directory: app), isFalse);
       expect(settings(), (
@@ -147,6 +139,44 @@ void main() {
         finger: false,
       ));
       expect(restore.existsSync(), isFalse);
+    });
+
+    test('a build without measuring puts back the settings a cut-off replay '
+        'kept, and makes nothing', () async {
+      addTearDown(resetSettings);
+      final restore = File('${app.path}/ink-timing/restore.json');
+      restore.parent.createSync(recursive: true);
+      restore.writeAsStringSync(
+        jsonEncode({
+          'lastTool': 'pencil',
+          'lastPenFamily': 'ballpointPen',
+          'lastHighlighterKind': 'hlround',
+          'editorFingerDrawing': false,
+        }),
+      );
+      setSettings((
+        tool: ToolId.highlighter,
+        family: ToolId.highlighter,
+        highlighter: 'hlchisel',
+        finger: true,
+      ));
+
+      expect(
+        await InkTimingReplay(enabled: false)
+            .seedNotes(repository, directory: app),
+        isFalse,
+      );
+      expect(settings(), (
+        tool: ToolId.pencil,
+        family: ToolId.ballpointPen,
+        highlighter: 'hlround',
+        finger: false,
+      ));
+      expect(restore.existsSync(), isFalse);
+      // no notes, no folder, no marks
+      expect(await LibraryStore(repository).listFolders(), isEmpty);
+      expect(await WorkspaceStore(repository).list(), isEmpty);
+      expect(File('${app.path}/ink-timing/seeded').existsSync(), isFalse);
     });
 
     test('a restore.json with values it cannot read puts back only the good '
@@ -187,6 +217,31 @@ void main() {
       }
     });
 
+    test('a restore.json from the eraser steps puts the eraser kind back; a '
+        'kind it does not know is left', () async {
+      addTearDown(() {
+        stows.eraserMode.value = EraserMode.stroke;
+        stows.lastTool.value = stows.lastTool.defaultValue;
+      });
+      final restore = File('${app.path}/ink-timing/restore.json');
+      for (final (kept, want) in [
+        ('lasso', EraserMode.lasso),
+        ('nope', EraserMode.partial),
+        (null, EraserMode.partial),
+      ]) {
+        // the replay's partial eraser was in use when the app was killed
+        stows.eraserMode.value = EraserMode.partial;
+        restore.parent.createSync(recursive: true);
+        restore.writeAsStringSync(
+          jsonEncode({'lastTool': 'pencil', 'eraserMode': ?kept}),
+        );
+        await InkTimingReplay(enabled: true)
+            .seedNotes(repository, directory: app);
+        expect(stows.eraserMode.value, want, reason: '$kept');
+        expect(restore.existsSync(), isFalse, reason: '$kept');
+      }
+    });
+
     test('a restore.json that cannot be read at all (not UTF-8) goes, and '
         'the notes are still made', () async {
       addTearDown(resetSettings);
@@ -209,7 +264,10 @@ void main() {
       expect(restore.existsSync(), isFalse);
       expect(settings(), left);
       final folder = (await LibraryStore(repository).listFolders()).single;
-      expect(await WorkspaceStore(repository).list(), hasLength(3));
+      expect(
+        await WorkspaceStore(repository).list(),
+        hasLength(InkTimingNote.values.length),
+      );
       // and it knows the folder, so a replay can start
       expect(
         replay.noteLoaded(
@@ -298,16 +356,39 @@ void main() {
       expect(changes, everyElement(lessThanOrEqualTo(2)));
       final rewritten = await head();
       expect(rewritten, isNot(old));
-      // the other notes are not made again
-      expect(await store.list(), [
-        isA<VaultNote>().having((n) => n.id, 'id', note.id),
-      ]);
+      // the other notes of measurement 1 are not made again; the notes of
+      // measurement 3 are made, once, in the folder it has
+      final titles = {for (final n in await store.list()) n.title};
+      expect(titles, {
+        InkTimingNote.strokes.title,
+        InkTimingNote.page2000.title,
+        InkTimingNote.writing.title,
+      });
+      expect(
+        File('${app.path}/ink-timing/seeded-measure3').existsSync(),
+        isTrue,
+      );
+      final grid = (await store.list()).singleWhere(
+        (n) => n.title == InkTimingNote.page2000.title,
+      );
+      expect(grid.folderId, folder.id);
 
       // only once
       final later = InkTimingReplay(enabled: true);
       addTearDown(later.cancel);
       expect(await later.seedNotes(repository, directory: app), isFalse);
       expect(await head(), rewritten);
+      // also when one of its notes was deleted since
+      await store.setDeleted(grid, true);
+      expect(
+        await InkTimingReplay(enabled: true)
+            .seedNotes(repository, directory: app),
+        isFalse,
+      );
+      expect(
+        {for (final n in await store.list()) n.title},
+        {InkTimingNote.strokes.title, InkTimingNote.writing.title},
+      );
       // and a replay still starts on it
       expect(
         later.noteLoaded(
@@ -319,7 +400,7 @@ void main() {
       );
     });
 
-    test('an enabled replay makes the three notes once for the app', () async {
+    test('an enabled replay makes the notes once for the app', () async {
       final replay = InkTimingReplay(enabled: true);
       addTearDown(replay.cancel);
       expect(await replay.seedNotes(repository, directory: app), isTrue);
@@ -343,7 +424,10 @@ void main() {
       addTearDown(later.cancel);
       expect(await later.seedNotes(repository, directory: app), isFalse);
       expect(await LibraryStore(repository).listFolders(), hasLength(1));
-      expect(await WorkspaceStore(repository).list(), hasLength(2));
+      expect(
+        await WorkspaceStore(repository).list(),
+        hasLength(InkTimingNote.values.length - 1),
+      );
 
       // another vault opened by the same app gets none
       final other = await NoteRepository.open(
@@ -441,6 +525,31 @@ void main() {
     }
     expect(empty.pages, hasLength(1));
     expect(empty.pages.single.strokes, isEmpty);
+  });
+
+  test('the measurement 3 notes: 2,000 strokes with 500 above the tenth '
+      'row, and 30 strokes of writing', () {
+    final grid = buildTimingNote(InkTimingNote.page2000, filePath: '/g');
+    final writing = buildTimingNote(InkTimingNote.writing, filePath: '/w');
+    addTearDown(() {
+      grid.dispose();
+      writing.dispose();
+    });
+    expect(grid.pages, hasLength(1));
+    final strokes = grid.pages.single.strokes;
+    expect(strokes, hasLength(2000));
+    // the first ten rows end 370 down the page; no stroke crosses it
+    final above = strokes.where((s) => s.points.every((p) => p.dy < 370));
+    final below = strokes.where((s) => s.points.every((p) => p.dy > 370));
+    expect((above.length, below.length), (500, 1500));
+    // inside the 20-unit border the lasso goes round
+    for (final stroke in strokes) {
+      for (final point in stroke.points) {
+        expect(point.dx, inInclusiveRange(20, 980));
+        expect(point.dy, inInclusiveRange(20, 1380));
+      }
+    }
+    expect(writing.pages.single.strokes, hasLength(30));
   });
 
   test('the long stroke never stays still long enough to become a line', () {
